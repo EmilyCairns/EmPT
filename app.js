@@ -1055,7 +1055,7 @@ function openHighFive(c, stats) {
 async function loadOverview() {
   const quiet = (res) => (res.error ? (isMissingTable(res.error) ? [] : (toast(res.error.message, true), [])) : res.data);
   const [wRes, eRes, mRes, fRes, pbRes, prRes] = await Promise.all([
-    sb.from('workouts').select('id,client_id,title,workout_date,completed_at,is_draft,program_id,program_week'),
+    sb.from('workouts').select('*'),
     sb.from('excused_weeks').select('client_id,week_start'),
     sb.from('messages').select('client_id,sender,body,created_at').order('created_at', { ascending: false }).limit(1000),
     sb.from('workout_feedback').select('*'),
@@ -1109,7 +1109,7 @@ function activityFeed() {
     const milestone = MILESTONES.includes(n) ? (n === 1 ? '1st workout ever!' : `${ord(n)} workout!`) : null;
     items.push({
       at: w.completed_at, c: byId.get(w.client_id), tab: 'workouts', kind: 'done',
-      text: [' finished ', h('b', {}, w.title)],
+      text: [w.added_by === 'client' ? ' did an extra workout: ' : ' finished ', h('b', {}, w.title)],
       badge: milestone,
       meta: [
         fb?.effort ? `Effort ${fb.effort}/10` : null,
@@ -1331,7 +1331,7 @@ function trainerWorkoutRow(w, c, ctx, refresh, open = false) {
   const fb = ctx.feedback?.find((f) => f.workout_id === w.id);
   const missed = !w.is_draft && !w.completed_at && w.workout_date && w.workout_date < todayK;
   const status = w.is_draft ? 'Draft' : w.completed_at ? `✓ Done${fb?.effort ? ` · effort ${fb.effort}` : ''}` : missed ? 'Missed' : w.workout_date === todayK ? 'Today' : 'Planned';
-  const meta = [plural((Array.isArray(w.exercises) ? w.exercises : []).length, 'exercise'), w.program_week ? `Week ${w.program_week}` : null, fb?.comment || fb?.factors?.length ? 'Has notes' : null].filter(Boolean).join(' · ');
+  const meta = [w.added_by === 'client' ? `Added by ${firstName(c.full_name)}` : null, plural((Array.isArray(w.exercises) ? w.exercises : []).length, 'exercise'), w.program_week ? `Week ${w.program_week}` : null, fb?.comment || fb?.factors?.length ? 'Has notes' : null].filter(Boolean).join(' · ');
   const quick = (label, fn, primary = false) => h('button', {
     class: `btn small${primary ? ' primary' : ''}`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); fn(); },
@@ -1849,8 +1849,59 @@ async function renderClientProgramTab(body) {
         h('span', { class: 'past-program-score' }, `${done}/${ws.length}`, h('small', {}, 'done')));
     }))) : null;
 
-  fill(body, h('div', { class: 'stack program-tab' }, offerCard, currentBlock, otherBlock, pastBlock));
+  fill(body, h('div', { class: 'stack program-tab' }, state.lifting ? h('div', { class: 'row-end' }, ownWorkoutButton()) : null, offerCard, currentBlock, otherBlock, pastBlock));
 }
+
+// The client's own workout (an extra session with friends, a class…):
+// they list what they did, then log it on the workout page like any other.
+// Also used to change one they added (opts.addOne adds an empty row).
+function openOwnWorkoutDialog(w = null, opts = {}) {
+  const title = h('input', { required: true, maxlength: '120', value: w?.title || '', placeholder: 'e.g. Gym with friends' });
+  const date = h('input', { type: 'date', required: true, value: w?.workout_date || today() });
+  const rows = (w?.exercises || []).map((e) => ({ name: e.name || '', sets: e.sets || '', reps: e.reps || '', keep: e }));
+  if (!rows.length || opts.addOne) rows.push({ name: '', sets: '', reps: '' });
+  const list = h('div', { class: 'own-ex-list' });
+  const draw = () => fill(list, rows.map((r, i) => h('div', { class: 'own-ex' },
+    h('input', { value: r.name, list: 'library-names', autocomplete: 'off', placeholder: 'Exercise (e.g. Back squat)', 'aria-label': `Exercise ${i + 1}`, oninput: (ev) => { r.name = ev.target.value; } }),
+    h('input', { value: r.sets, inputmode: 'numeric', placeholder: 'Sets', 'aria-label': `Exercise ${i + 1} sets`, oninput: (ev) => { r.sets = ev.target.value; } }),
+    h('input', { value: r.reps, placeholder: 'Reps', 'aria-label': `Exercise ${i + 1} reps`, oninput: (ev) => { r.reps = ev.target.value; } }),
+    h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': `Remove exercise ${i + 1}`, onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', sets: '', reps: '' }); draw(); } }, '✕'))));
+  draw();
+  const isNew = !w;
+  openDialog({
+    title: isNew ? 'Add your own workout' : 'Edit your workout',
+    submitLabel: isNew ? 'Start logging' : 'Save',
+    fields: [
+      isNew ? h('p', { class: 'muted small' }, `Doing something extra, like a session with friends? Add what you did and log your weights and reps. ${TRAINER_NAME} will see it too.`) : null,
+      field('What was it?', title),
+      field('Date', date),
+      libraryDatalist(),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Exercises'), list,
+        h('button', { type: 'button', class: 'btn small', onclick: () => { rows.push({ name: '', sets: '', reps: '' }); draw(); list.lastChild?.querySelector('input')?.focus(); } }, '+ Add exercise')),
+    ],
+    onSubmit: async () => {
+      const named = rows.filter((r) => r.name.trim());
+      if (!named.length) return 'Add at least one exercise.';
+      const exercises = named.map((r) => ({
+        ...blankExercise(), ...(r.keep || {}),
+        name: r.name.trim(), exercise_id: findLib({ name: r.name.trim() })?.id || '',
+        sets: String(r.sets).trim(), reps: String(r.reps).trim(),
+      }));
+      const payload = { title: title.value.trim(), workout_date: date.value || today(), exercises };
+      if (isNew) {
+        const { data, error } = await sb.from('workouts').insert({ ...payload, client_id: state.me.id, added_by: 'client', is_draft: false }).select('id').single();
+        if (error) return error.message;
+        state.activeWorkout = data.id;
+      } else {
+        const { error } = await sb.from('workouts').update(payload).eq('id', w.id);
+        if (error) return error.message;
+      }
+      state.leavePage = null;
+      setTimeout(() => renderClientApp(), 0);
+    },
+  });
+}
+const ownWorkoutButton = () => h('button', { class: 'btn small', onclick: () => openOwnWorkoutDialog() }, '+ Add my own workout');
 
 // ---------------------------------------------------------------------------
 // Client: Home (today, this week, next session, notices, consistency)
@@ -2147,7 +2198,7 @@ async function renderClientHome(body) {
     onclick: () => goTab('progress'),
     'aria-label': `${plural(streak, 'week')} in a row${thisWeek.hit ? ', this week sealed' : ''}. See your progress`,
   }, h('b', { 'aria-hidden': 'true' }, String(streak)), h('span', { 'aria-hidden': 'true' }, 'streak'));
-  const weekStrip = workouts.length ? homeSection('This week', null, 'calendar',
+  const weekStrip = workouts.length ? homeSection('This week', state.lifting ? ownWorkoutButton() : null, 'calendar',
     h('div', { class: 'week-strip' }, dots, streakSeal),
     h('p', { class: 'muted small week-msg' }, weekMsg)) : null;
 
@@ -2991,6 +3042,7 @@ async function renderWorkoutPage() {
 
   const exercises = Array.isArray(w.exercises) ? w.exercises : [];
   const done = !!w.completed_at;
+  const own = w.added_by === 'client'; // a workout they added themselves
   const existing = ctx.logs.filter((l) => l.workout_id === w.id);
   const fb = ctx.feedback?.find((f) => f.workout_id === w.id);
   const draftKey = `workout-draft:${w.id}`;
@@ -3081,7 +3133,9 @@ async function renderWorkoutPage() {
         if (key !== 'reps' || !hasReps(r) || r.done) return;
         r.done = true;
         persist();
-        if (restAfter != null) timer.start(rest || undefined);
+        // The timer is always on screen; entering reps just sets it to this
+        // exercise's rest, ready for them to press Start.
+        if (rest) timer.setDuration(rest);
       },
     });
     // A small table, like ROCC's: # · Last time · kg · reps (· plates).
@@ -3215,12 +3269,22 @@ async function renderWorkoutPage() {
   mountClient(header(), h('main', { class: 'client-main workout-page' },
     h('div', { class: 'row-between wp-top' },
       h('button', { class: 'btn ghost small back-link', onclick: leave }, '← Back'),
-      h('button', { class: 'btn ghost small', onclick: () => timer.start() }, 'Rest timer')),
+      own ? h('button', { class: 'btn ghost small', onclick: () => openOwnWorkoutDialog(w) }, 'Edit workout') : null),
     h('p', { class: 'eyebrow' }, [w.workout_date ? formatDate(w.workout_date) : 'Any day', w.program_week ? `Week ${w.program_week}` : null].filter(Boolean).join(' · ')),
     h('h1', {}, w.title),
     w.notes ? h('p', { class: 'lead' }, w.notes) : null,
     exercises.length ? progress : null,
     exercises.length ? h('div', { class: 'wp-list' }, sectionEls) : h('p', { class: 'muted' }, 'This workout has no exercises listed.'),
+    own ? h('div', { class: 'own-actions' },
+      h('button', { type: 'button', class: 'add-set', onclick: () => openOwnWorkoutDialog(w, { addOne: true }) }, '+ Add an exercise'),
+      h('button', { type: 'button', class: 'link-btn danger-text', onclick: async () => {
+        if (!confirm(`Delete "${w.title}"? Anything you've logged in it goes too.`)) return;
+        const { error: delError } = await sb.from('workouts').delete().eq('id', w.id);
+        if (delError) return toast(delError.message, true);
+        remember(draftKey, null);
+        toast('Workout deleted');
+        leave();
+      } }, 'Delete this workout')) : null,
     effortCard,
     comment ? h('section', { class: 'card' }, field(`Comments for ${TRAINER_NAME} (optional)`, comment)) : null,
     h('div', { class: 'row-end actions workout-finish' }, saveBtn, finishBtn),

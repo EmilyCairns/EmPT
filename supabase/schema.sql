@@ -95,6 +95,8 @@ create index if not exists programs_client_idx on public.programs (client_id);
 alter table public.workouts add column if not exists program_id uuid references public.programs (id) on delete set null;
 alter table public.workouts add column if not exists program_week int;
 alter table public.workouts add column if not exists planned_date date;
+-- Who added the workout: the trainer, or the client (their own extra session).
+alter table public.workouts add column if not exists added_by text not null default 'trainer' check (added_by in ('trainer', 'client'));
 
 -- Exercise library: one row per exercise, with an optional demo video
 -- link and coaching cues. Clients can read it; only the trainer edits it.
@@ -782,6 +784,23 @@ drop policy if exists "workouts: trainer writes" on public.workouts;
 create policy "workouts: trainer writes" on public.workouts
   for all to authenticated
   using (public.is_trainer()) with check (public.is_trainer());
+
+-- Clients can add their own workouts (e.g. an extra session with friends)
+-- and log them. They're marked as the client's, never drafts, never part
+-- of a program, and clients can only change or delete the ones they added.
+drop policy if exists "workouts: client adds own" on public.workouts;
+create policy "workouts: client adds own" on public.workouts
+  for insert to authenticated
+  with check (client_id = public.my_client_id() and added_by = 'client' and not is_draft and program_id is null);
+drop policy if exists "workouts: client edits own" on public.workouts;
+create policy "workouts: client edits own" on public.workouts
+  for update to authenticated
+  using (client_id = public.my_client_id() and added_by = 'client')
+  with check (client_id = public.my_client_id() and added_by = 'client' and not is_draft and program_id is null);
+drop policy if exists "workouts: client removes own" on public.workouts;
+create policy "workouts: client removes own" on public.workouts
+  for delete to authenticated
+  using (client_id = public.my_client_id() and added_by = 'client');
 
 drop policy if exists "messages: read own or trainer" on public.messages;
 create policy "messages: read own or trainer" on public.messages
