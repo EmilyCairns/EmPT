@@ -415,9 +415,51 @@ begin
 end;
 $$;
 
+-- "Plan as I go": a program the client fits in around shifts. Its workouts
+-- start with no day; the client puts each on a day when they plan it, or it
+-- gets the day they log it.
+alter table public.programs add column if not exists flexible boolean not null default false;
+create or replace function public.start_program_flexible(p_program_id uuid)
+returns int
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  pr public.programs;
+  by_trainer boolean := public.is_trainer();
+  i int := 0;
+  total int;
+  t jsonb;
+begin
+  select * into pr from public.programs where id = p_program_id for update;
+  if not found or (not by_trainer and (pr.client_id is distinct from public.my_client_id() or pr.status = 'draft')) then
+    raise exception 'Program not found';
+  end if;
+  if pr.status = 'scheduled' then
+    raise exception 'This program is already started';
+  end if;
+  if jsonb_array_length(pr.templates) <> pr.days_per_week then
+    raise exception 'This program isn''t finished yet';
+  end if;
+  total := pr.weeks * pr.days_per_week;
+  while i < total loop
+    t := pr.templates -> (i % pr.days_per_week);
+    insert into public.workouts (client_id, title, workout_date, planned_date, notes, exercises, is_draft, program_id, program_week)
+    values (pr.client_id, coalesce(nullif(t ->> 'title', ''), 'Workout'), null, null, coalesce(t ->> 'notes', ''),
+            coalesce(t -> 'exercises', '[]'::jsonb), false, pr.id, i / pr.days_per_week + 1);
+    i := i + 1;
+  end loop;
+  update public.programs set status = 'scheduled', flexible = true, training_days = null, start_date = current_date where id = pr.id;
+  return total;
+end;
+$$;
+revoke execute on function public.start_program_flexible(uuid) from public, anon;
+grant execute on function public.start_program_flexible(uuid) to authenticated;
+
 -- Moves a workout to another day. Clients can move their own published,
 -- unfinished workouts up to 14 days either side of the day first planned,
--- and not into the past. The trainer can move any workout anywhere.
+-- and not into the past. Workouts in a "plan as I go" program can go on any
+-- day from today (up to 8 weeks ahead), or back to "not planned" (null).
+-- The trainer can move any workout anywhere.
 create or replace function public.move_workout(p_workout_id uuid, p_date date)
 returns void
 language plpgsql security definer set search_path = ''
@@ -426,29 +468,39 @@ declare
   w public.workouts;
   by_trainer boolean := public.is_trainer();
   anchor date;
+  flex boolean := false;
 begin
   select * into w from public.workouts where id = p_workout_id for update;
   if not found or (not by_trainer and (w.client_id is distinct from public.my_client_id() or w.is_draft)) then
     raise exception 'Workout not found';
   end if;
-  if p_date is null then
+  if w.program_id is not null then
+    select coalesce(p.flexible, false) into flex from public.programs p where p.id = w.program_id;
+  end if;
+  if p_date is null and not flex then
     raise exception 'Choose a day';
   end if;
   if not by_trainer then
     if w.completed_at is not null then
       raise exception 'This workout is already done';
     end if;
-    anchor := coalesce(w.planned_date, w.workout_date, p_date);
-    if p_date < anchor - 14 or p_date > anchor + 14 then
-      raise exception 'Workouts can be moved up to 2 weeks either side of their planned day';
-    end if;
-    if p_date < current_date - 1 then
+    if p_date is not null and p_date < current_date - 1 then
       raise exception 'Choose a day from today onwards';
+    end if;
+    if flex then
+      if p_date is not null and p_date > current_date + 56 then
+        raise exception 'Plan workouts up to 8 weeks ahead';
+      end if;
+    else
+      anchor := coalesce(w.planned_date, w.workout_date, p_date);
+      if p_date < anchor - 14 or p_date > anchor + 14 then
+        raise exception 'Workouts can be moved up to 2 weeks either side of their planned day';
+      end if;
     end if;
   end if;
   update public.workouts
      set workout_date = p_date,
-         planned_date = coalesce(planned_date, workout_date, p_date)
+         planned_date = case when flex then planned_date else coalesce(planned_date, workout_date, p_date) end
    where id = p_workout_id;
 end;
 $$;
