@@ -1697,3 +1697,4 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 /* Messages pop up above the client page bar, not over it. */
 body:has(.bottom-nav) .toast { bottom: calc(var(--bottom-nav-height) + var(--space-4) + env(safe-area-inset-bottom)); }
 body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height) + var(--control-height) + var(--space-8) + env(safe-area-inset-bottom)); }
+.skip-days { margin: var(--space-6) 0 var(--space-3); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-border); }

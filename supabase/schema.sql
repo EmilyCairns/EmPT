@@ -415,7 +415,7 @@ begin
 end;
 $$;
 
--- "Plan as I go": a program the client fits in around shifts. Its workouts
+-- Starting a program without set days ("Skip, I'll do them when I can"). Its workouts
 -- start with no day; the client puts each on a day when they plan it, or it
 -- gets the day they log it.
 alter table public.programs add column if not exists flexible boolean not null default false;
@@ -457,7 +457,7 @@ grant execute on function public.start_program_flexible(uuid) to authenticated;
 
 -- Moves a workout to another day. Clients can move their own published,
 -- unfinished workouts up to 14 days either side of the day first planned,
--- and not into the past. Workouts in a "plan as I go" program can go on any
+-- and not into the past. Workouts in a program started without set days can go on any
 -- day from today (up to 8 weeks ahead), or back to "not planned" (null).
 -- The trainer can move any workout anywhere.
 create or replace function public.move_workout(p_workout_id uuid, p_date date)

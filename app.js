@@ -1739,7 +1739,7 @@ function sortPrograms(programs, workouts) {
   return { current, past: scheduled.filter((x) => x !== current) };
 }
 
-// "Plan as I go" programs: workouts with no day yet, in the order to do them.
+// Programs started without set days: workouts with no day yet, in the order to do them.
 const toPlan = (workouts) => workouts
   .filter((w) => w.program_id && !w.workout_date && !w.completed_at)
   .sort((a, b) => (a.program_week || 0) - (b.program_week || 0) || a.created_at.localeCompare(b.created_at));
@@ -3258,7 +3258,7 @@ async function renderWorkoutPage() {
     if (finishBtn) finishBtn.disabled = false;
     if (saveError) return toast(saveError, true);
     if (markDone) {
-      // A "plan as I go" workout goes on the day it was done.
+      // A workout with no set day goes on the day it was done.
       if (!w.workout_date) await sb.rpc('move_workout', { p_workout_id: w.id, p_date: today() });
       const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true });
       if (doneError) toast(doneError.message, true);
@@ -3815,7 +3815,7 @@ function programCard(c, pr, refresh) {
   const status = {
     draft: `Draft · not visible to ${who}`,
     offered: `Sent · waiting for ${who} to pick days`,
-    scheduled: pr.flexible ? `Started ${pr.start_date ? shortDay(pr.start_date) : ''} · ${who} plans it week by week` : `On the calendar · ${daysText(pr.training_days)} from ${pr.start_date ? shortDay(pr.start_date) : ''}`,
+    scheduled: pr.flexible ? `Started ${pr.start_date ? shortDay(pr.start_date) : ''} · no set days` : `On the calendar · ${daysText(pr.training_days)} from ${pr.start_date ? shortDay(pr.start_date) : ''}`,
   }[pr.status];
   const editTemplate = (i) => {
     const t = pr.templates?.[i];
@@ -3972,26 +3972,22 @@ async function renderProgramPage() {
       state.tab = 'calendar';
       renderClientApp();
     });
-    const flexBtn = h('button', { class: 'btn primary block', onclick: async () => {
+    const flexBtn = h('button', { class: 'btn block', onclick: async () => {
       flexBtn.disabled = true;
       const { error } = await sb.rpc('start_program_flexible', { p_program_id: pr.id });
       if (error) { flexBtn.disabled = false; return toast(error.message, true); }
-      toast(`${pr.title} is ready. Plan your workouts on your calendar, or just start one when you train.`);
+      toast(`${pr.title} is ready. Start a workout whenever you train, or tap + on a day in your calendar to plan one.`);
       state.activeProgram = null;
       state.tab = 'calendar';
       renderClientApp();
-    } }, 'Plan as I go');
-    action = h('div', { class: 'stack' },
-      h('h3', {}, 'How do you want to fit it in?'),
-      h('section', { class: 'card pick-days' },
-        h('h2', {}, 'Set days each week'),
-        h('p', { class: 'muted small' }, `Choose ${n} day${n === 1 ? '' : 's'} that suit your week, and they're the same every week. If something comes up, you can move a single workout later.`),
-        sp.el,
-        add),
-      h('section', { class: 'card pick-days' },
-        h('h2', {}, 'Plan as I go'),
-        h('p', { class: 'muted small' }, `Good for shift work. Your workouts wait in a "To plan" list. Put them on days in your calendar when you know your week, or just start one whenever you train and it goes on that day.`),
-        flexBtn));
+    } }, 'Skip, I’ll do them when I can');
+    action = h('section', { class: 'card pick-days' },
+      h('h2', {}, 'Pick your training days'),
+      h('p', { class: 'muted small' }, `Choose ${n} day${n === 1 ? '' : 's'} that suit your week and they go on your calendar. You can move a single workout later.`),
+      sp.el,
+      add,
+      h('p', { class: 'muted small skip-days' }, 'Week changes a lot? Skip this. Your workouts wait for you: start one whenever you train and it goes on that day, or tap + on a day in your calendar to plan ahead.'),
+      flexBtn);
   }
   mountClient(header(), h('main', { class: 'client-main program-page' },
     h('button', { class: 'btn ghost small back-link', onclick: leave }, '← Back'),
@@ -4090,7 +4086,7 @@ function openMoveDialog(w, onDone) {
         const { error } = await sb.rpc('move_workout', { p_workout_id: w.id, p_date: null });
         if (error) return toast(error.message, true);
         document.querySelector('dialog[open]')?.close();
-        toast(`${w.title} is back in your "To plan" list.`);
+        toast(`${w.title} is off that day. It's waiting under "Not on a day yet".`);
         onDone();
       } }, 'Take it off this day') : null,
     ],
@@ -4195,8 +4191,8 @@ async function renderClientCalendar(body, extraWeeksBefore = 0) {
       : 'Tap a workout to open it.'),
     h('button', { class: 'btn ghost small', onclick: () => renderClientCalendar(body, extraWeeksBefore + 4) }, '↑ Show earlier weeks'),
     planList.length ? h('section', { class: 'cal-week to-plan' },
-      h('div', { class: 'cal-week-head' }, h('h3', {}, 'To plan'), planWeek ? h('span', { class: 'week-pill' }, `Week ${planWeek}`) : null,
-        h('span', { class: 'muted small' }, 'Tap + on a day to plan one, or start one whenever you train')),
+      h('div', { class: 'cal-week-head' }, h('h3', {}, 'Not on a day yet'), planWeek ? h('span', { class: 'week-pill' }, `Week ${planWeek}`) : null,
+        h('span', { class: 'muted small' }, 'Start one whenever you train, or tap + on a day to plan it')),
       h('div', { class: 'cal-items any-day' }, planList.filter((w) => w.program_week === planWeek).map(workoutChip)),
       planList.some((w) => w.program_week !== planWeek) ? h('p', { class: 'muted small' }, `Then ${plural(planList.filter((w) => w.program_week !== planWeek).length, 'more workout')} in the weeks after.`) : null) : null,
     undated.filter((w) => !w.program_id).length ? h('section', { class: 'cal-week' },
