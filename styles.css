@@ -1072,8 +1072,6 @@ button.ex-title:focus-visible { outline: var(--border-width-strong) solid var(--
   background: var(--color-surface);
   box-shadow: var(--shadow-xl);
 }
-.rest-bar:not(.running):not(.finished) { display: none; }
-.rest-bar .timer-controls .timer-step { display: none; }
 .rest-bar .eyebrow { margin: 0; }
 .timer-controls { display: flex; align-items: center; gap: var(--space-2); }
 .timer-time {
@@ -1578,7 +1576,7 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .workout-page .set-num { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--color-text-muted); }
 .workout-page .set-row.done .set-num { color: var(--color-accent-text); }
 .set-last { overflow: hidden; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-mono); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-.workout-page .set-row input { height: var(--control-height-sm); padding-block: 0; border-radius: var(--radius-nav); }
+.workout-page .set-row input { height: var(--control-height-sm); padding: 0 var(--space-1); border-radius: var(--radius-nav); }
 .workout-page .bar-btn { width: var(--control-height-sm); height: var(--control-height-sm); }
 .ex-actions { margin-top: var(--space-2); }
 .add-set { width: 100%; padding: var(--space-2); border: var(--border-width) dashed var(--color-border); border-radius: var(--radius-nav); background: none; color: var(--color-text-muted); font: inherit; font-size: var(--text-body-sm); cursor: pointer; }
@@ -1677,3 +1675,12 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .feed-quote { color: var(--color-accent-text); font-size: var(--text-body-sm); font-style: italic; overflow-wrap: anywhere; }
 .feed-when { color: var(--color-text-muted); font-size: var(--text-eyebrow); }
 .feed-more { margin-top: var(--space-2); }
+
+/* The client's own workout: list of exercises in the dialog, and the
+   add / delete buttons under the workout. */
+.own-ex-list { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.own-ex { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control-height-sm); gap: var(--space-2); align-items: center; padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--color-border); }
+.own-ex > input:first-child { grid-column: 1 / -1; }
+.own-ex > input:not(:first-child) { padding-inline: var(--space-3); text-align: center; }
+.own-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+.link-btn.danger-text { color: var(--color-danger); }
