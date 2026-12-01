@@ -1857,20 +1857,47 @@ async function renderClientProgramTab(body) {
   fill(body, h('div', { class: 'stack program-tab' }, state.lifting ? h('div', { class: 'row-end' }, ownWorkoutButton()) : null, offerCard, currentBlock, otherBlock, pastBlock));
 }
 
+// Search the exercise library and pick one (shown on top of any open dialog).
+function openExercisePicker(onPick, { title = 'Add an exercise' } = {}) {
+  const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', autocomplete: 'off' });
+  const list = h('div', { class: 'picker-list' });
+  const draw = () => {
+    const q = libKey(search.value);
+    const items = state.library.filter((x) => libKey(x.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    fill(list, items.length
+      ? items.map((x) => h('button', { type: 'button', class: 'picker-item', onclick: () => { dlg.close(); onPick(x); } },
+          exerciseIcon(x, 'ex-icon') || h('span', { class: 'ex-icon' }), h('span', {}, x.name)))
+      : h('p', { class: 'muted small' }, `No exercise called "${search.value.trim()}" yet. Pick the closest one, or message ${TRAINER_NAME} to add it.`));
+  };
+  search.addEventListener('input', draw);
+  const dlg = h('dialog', { class: 'dialog picker', 'aria-labelledby': 'picker-title' },
+    h('h2', { id: 'picker-title' }, title),
+    search,
+    list,
+    h('form', { method: 'dialog', class: 'dialog-actions' }, h('span'), h('button', { class: 'btn ghost' }, 'Cancel')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  draw();
+  dlg.showModal();
+  search.focus();
+}
+
 // The client's own workout (an extra session with friends, a class…):
-// they list what they did, then log it on the workout page like any other.
-// Also used to change one they added (opts.addOne adds an empty row).
+// they pick exercises from the library (so their history and weights line
+// up), then log it on the workout page like any other.
 function openOwnWorkoutDialog(w = null, opts = {}) {
   const title = h('input', { required: true, maxlength: '120', value: w?.title || '', placeholder: 'e.g. Gym with friends' });
   const date = h('input', { type: 'date', required: true, value: w?.workout_date || opts.date || today() });
-  const rows = (w?.exercises || []).map((e) => ({ name: e.name || '', sets: e.sets || '', reps: e.reps || '', keep: e }));
-  if (!rows.length || opts.addOne) rows.push({ name: '', sets: '', reps: '' });
+  const rows = (w?.exercises || []).map((e) => ({ e: { ...blankExercise(), ...e } }));
   const list = h('div', { class: 'own-ex-list' });
-  const draw = () => fill(list, rows.map((r, i) => h('div', { class: 'own-ex' },
-    h('input', { value: r.name, list: 'library-names', autocomplete: 'off', placeholder: 'Exercise (e.g. Back squat)', 'aria-label': `Exercise ${i + 1}`, oninput: (ev) => { r.name = ev.target.value; } }),
-    h('input', { value: r.sets, inputmode: 'numeric', placeholder: 'Sets', 'aria-label': `Exercise ${i + 1} sets`, oninput: (ev) => { r.sets = ev.target.value; } }),
-    h('input', { value: r.reps, placeholder: 'Reps', 'aria-label': `Exercise ${i + 1} reps`, oninput: (ev) => { r.reps = ev.target.value; } }),
-    h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': `Remove exercise ${i + 1}`, onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', sets: '', reps: '' }); draw(); } }, '✕'))));
+  const draw = () => fill(list, rows.length
+    ? [h('div', { class: 'own-ex own-ex-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Exercise'), h('span', {}, 'Sets'), h('span', {}, 'Reps'), h('span'))].concat(rows.map((r, i) => h('div', { class: 'own-ex' },
+        exerciseIcon(r.e, 'ex-icon sm') || h('span', { class: 'ex-icon sm' }),
+        h('b', { class: 'own-ex-name' }, r.e.name),
+        h('input', { value: r.e.sets, inputmode: 'numeric', placeholder: 'Sets', 'aria-label': `${r.e.name} sets`, oninput: (ev) => { r.e.sets = ev.target.value; } }),
+        h('input', { value: r.e.reps, placeholder: 'Reps', 'aria-label': `${r.e.name} reps`, oninput: (ev) => { r.e.reps = ev.target.value; } }),
+        h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': `Remove ${r.e.name}`, onclick: () => { rows.splice(i, 1); draw(); } }, '✕'))))
+    : h('p', { class: 'muted small' }, 'No exercises yet. Tap + Add exercise and search your library.'));
   draw();
   const isNew = !w;
   openDialog({
@@ -1880,18 +1907,12 @@ function openOwnWorkoutDialog(w = null, opts = {}) {
       isNew ? h('p', { class: 'muted small' }, `Doing something extra, like a session with friends? Add what you did and log your weights and reps. ${TRAINER_NAME} will see it too.`) : null,
       field('What was it?', title),
       field('Date', date),
-      libraryDatalist(),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Exercises'), list,
-        h('button', { type: 'button', class: 'btn small', onclick: () => { rows.push({ name: '', sets: '', reps: '' }); draw(); list.lastChild?.querySelector('input')?.focus(); } }, '+ Add exercise')),
+        h('button', { type: 'button', class: 'btn small', onclick: () => openExercisePicker((x) => { rows.push({ e: { ...blankExercise(), name: x.name, exercise_id: x.id, sets: '3' } }); draw(); }) }, '+ Add exercise')),
     ],
     onSubmit: async () => {
-      const named = rows.filter((r) => r.name.trim());
-      if (!named.length) return 'Add at least one exercise.';
-      const exercises = named.map((r) => ({
-        ...blankExercise(), ...(r.keep || {}),
-        name: r.name.trim(), exercise_id: findLib({ name: r.name.trim() })?.id || '',
-        sets: String(r.sets).trim(), reps: String(r.reps).trim(),
-      }));
+      if (!rows.length) return 'Add at least one exercise.';
+      const exercises = rows.map((r) => ({ ...r.e, sets: String(r.e.sets || '').trim(), reps: String(r.e.reps || '').trim() }));
       const payload = { title: title.value.trim(), workout_date: date.value || today(), exercises };
       if (isNew) {
         const { data, error } = await sb.from('workouts').insert({ ...payload, client_id: state.me.id, added_by: 'client', is_draft: false }).select('id').single();
@@ -3293,7 +3314,14 @@ async function renderWorkoutPage() {
     exercises.length ? progress : null,
     exercises.length ? h('div', { class: 'wp-list' }, sectionEls) : h('p', { class: 'muted' }, 'This workout has no exercises listed.'),
     own ? h('div', { class: 'own-actions' },
-      h('button', { type: 'button', class: 'add-set', onclick: () => openOwnWorkoutDialog(w, { addOne: true }) }, '+ Add an exercise'),
+      h('button', { type: 'button', class: 'add-set', onclick: () => openExercisePicker(async (x) => {
+        persist();
+        const list = [...exercises, { ...blankExercise(), name: x.name, exercise_id: x.id, sets: '3' }];
+        const { error: addError } = await sb.from('workouts').update({ exercises: list }).eq('id', w.id);
+        if (addError) return toast(addError.message, true);
+        toast(`${x.name} added.`);
+        renderClientApp();
+      }) }, '+ Add an exercise'),
       h('button', { type: 'button', class: 'link-btn danger-text', onclick: async () => {
         if (!confirm(`Delete "${w.title}"? Anything you've logged in it goes too.`)) return;
         const { error: delError } = await sb.from('workouts').delete().eq('id', w.id);
