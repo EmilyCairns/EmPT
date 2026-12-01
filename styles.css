@@ -1684,3 +1684,16 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .own-ex > input:not(:first-child) { padding-inline: var(--space-3); text-align: center; }
 .own-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .link-btn.danger-text { color: var(--color-danger); }
+
+/* "Plan as I go": the To plan list, + on each calendar day, and the picker. */
+.cal-week.to-plan { border: var(--border-width-strong) dashed var(--color-accent); }
+.cal-add { flex-shrink: 0; align-self: center; width: var(--control-height-sm); height: var(--control-height-sm); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pills); background: var(--color-surface); color: var(--color-accent-text); font: inherit; font-size: var(--text-subheading); line-height: var(--leading-tight); cursor: pointer; }
+.cal-add:hover { border-color: var(--color-accent); }
+.cal-row .cal-items { flex: 1; min-width: 0; }
+.plan-week { margin: var(--space-4) 0; }
+.plan-week .eyebrow { margin: 0 0 var(--space-2); }
+.plan-pick { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--space-1) / 2); width: 100%; padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-nav); background: var(--color-surface-raised); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.plan-pick:hover { border-color: var(--color-accent); }
+/* Messages pop up above the client page bar, not over it. */
+body:has(.bottom-nav) .toast { bottom: calc(var(--bottom-nav-height) + var(--space-4) + env(safe-area-inset-bottom)); }
+body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height) + var(--control-height) + var(--space-8) + env(safe-area-inset-bottom)); }
