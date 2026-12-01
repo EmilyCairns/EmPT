@@ -1679,9 +1679,15 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 /* The client's own workout: list of exercises in the dialog, and the
    add / delete buttons under the workout. */
 .own-ex-list { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
-.own-ex { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control-height-sm); gap: var(--space-2); align-items: center; padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--color-border); }
-.own-ex > input:first-child { grid-column: 1 / -1; }
-.own-ex > input:not(:first-child) { padding-inline: var(--space-3); text-align: center; }
+.own-ex { display: grid; grid-template-columns: calc(var(--space-6) + var(--space-1)) minmax(0, 1fr) var(--space-12) calc(var(--space-16) + var(--space-2)) var(--control-height-sm); gap: var(--space-2); align-items: center; padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--color-border); }
+.own-ex-name { min-width: 0; font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.own-ex > input { padding-inline: var(--space-1); text-align: center; }
+/* The exercise picker: search, then a scrolling list with pictures. */
+.dialog.picker { max-height: calc(100vh - var(--space-12)); }
+.dialog.picker[open] { display: flex; flex-direction: column; }
+.picker-list { flex: 1; min-height: 0; margin-top: var(--space-3); overflow-y: auto; }
+.picker-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2) var(--space-1); border: 0; border-bottom: var(--border-width) solid var(--color-border); background: none; color: var(--color-text); font: inherit; font-weight: var(--weight-semibold); text-align: left; cursor: pointer; }
+.picker-item:hover { background: var(--color-surface-raised); }
 .own-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .link-btn.danger-text { color: var(--color-danger); }
 
@@ -1698,3 +1704,5 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 body:has(.bottom-nav) .toast { bottom: calc(var(--bottom-nav-height) + var(--space-4) + env(safe-area-inset-bottom)); }
 body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height) + var(--control-height) + var(--space-8) + env(safe-area-inset-bottom)); }
 .skip-days { margin: var(--space-6) 0 var(--space-3); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-border); }
+.own-ex-head { padding-bottom: 0; border-bottom: 0; color: var(--color-text-muted); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); text-transform: uppercase; }
+.own-ex-head span:nth-child(3), .own-ex-head span:nth-child(4) { text-align: center; }
