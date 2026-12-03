@@ -1642,7 +1642,8 @@ function workoutCard(w, { actions = [], onChange, trainerFor, maxes = [], logs =
     class: 'btn' + (done || (onLog && !hasLogs) ? '' : ' primary'),
     onclick: async () => {
       toggle.disabled = true;
-      const { error } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: !done });
+      // A client ticking it off puts it on today, the day they did it.
+      const { error } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: !done, ...(!done && !trainerFor ? { p_date: today() } : {}) });
       toggle.disabled = false;
       if (error) return toast(error.message, true);
       if (!done) toast('Nice work! Workout marked as done.');
@@ -2606,7 +2607,7 @@ function openLogDialog(w, { clientId, maxes, logs, feedback = null, asTrainer, o
       const { error: saveError, prs } = await saveLog(w, { clientId, rowsToSave, maxes, comment: comment ? comment.value.trim() : null });
       if (saveError) return saveError;
       if (action === 'primary' && !done) {
-        const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true });
+        const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true, ...(asTrainer ? {} : { p_date: today() }) });
         if (doneError) toast(doneError.message, true);
       }
       toast(prs.length
@@ -3279,9 +3280,9 @@ async function renderWorkoutPage() {
     if (finishBtn) finishBtn.disabled = false;
     if (saveError) return toast(saveError, true);
     if (markDone) {
-      // A workout with no set day goes on the day it was done.
-      if (!w.workout_date) await sb.rpc('move_workout', { p_workout_id: w.id, p_date: today() });
-      const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true });
+      // It goes on the day it was done (today), whatever day it was planned
+      // for, so catch-ups and workouts with no set day show where they belong.
+      const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true, p_date: today() });
       if (doneError) toast(doneError.message, true);
     }
     remember(draftKey, null);
