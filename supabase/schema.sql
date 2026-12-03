@@ -304,13 +304,22 @@ $$;
 
 -- Lets a client (or the trainer) tick a workout off as done / not done,
 -- without giving clients permission to edit anything else.
-create or replace function public.set_workout_completed(p_workout_id uuid, p_done boolean)
+-- Marking a workout done can also put it on the day it was done (p_date,
+-- the client's "today"), so a catch-up workout shows on the day it was
+-- actually done. planned_date keeps the day it was first planned.
+drop function if exists public.set_workout_completed(uuid, boolean);
+create or replace function public.set_workout_completed(p_workout_id uuid, p_done boolean, p_date date default null)
 returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
+  if p_date is not null and (p_date < current_date - 1 or p_date > current_date + 1) then
+    raise exception 'That day doesn''t look right';
+  end if;
   update public.workouts
-     set completed_at = case when p_done then now() else null end
+     set completed_at = case when p_done then now() else null end,
+         planned_date = case when p_done and p_date is not null then coalesce(planned_date, workout_date) else planned_date end,
+         workout_date = case when p_done and p_date is not null then p_date else workout_date end
    where id = p_workout_id
      and (public.is_trainer() or (client_id = public.my_client_id() and not is_draft));
   if not found then
@@ -891,10 +900,10 @@ revoke execute on function public.schedule_program(uuid, int[], date) from publi
 grant execute on function public.schedule_program(uuid, int[], date) to authenticated;
 revoke execute on function public.move_workout(uuid, date) from public, anon;
 grant execute on function public.move_workout(uuid, date) to authenticated;
-revoke execute on function public.set_workout_completed(uuid, boolean) from public, anon;
+revoke execute on function public.set_workout_completed(uuid, boolean, date) from public, anon;
 revoke execute on function public.cancel_session(uuid, text, text) from public, anon;
 grant execute on function public.cancel_session(uuid, text, text) to authenticated;
-grant execute on function public.set_workout_completed(uuid, boolean) to authenticated;
+grant execute on function public.set_workout_completed(uuid, boolean, date) to authenticated;
 -- Signed-out visitors need no helper functions. The sign-up guard is a
 -- trigger function and is never called directly.
 revoke execute on function public.is_trainer() from public, anon;
