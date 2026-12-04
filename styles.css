@@ -1718,3 +1718,14 @@ body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height)
 .rexy-hero { display: block; width: calc(var(--space-20) + var(--space-16)); max-width: 60%; margin: 0 auto var(--space-2); animation: stamp var(--motion-stamp) both; }
 .rexy-pop h2 { margin: var(--space-2) 0; font-size: var(--text-heading); }
 .rexy-pop p { margin: 0 0 var(--space-3); }
+/* Workout notes: a week-by-week plan (with this week picked out) and bullets. */
+.workout-notes > * { margin: 0 0 var(--space-2); }
+.workout-notes > :last-child { margin-bottom: 0; }
+.notes-list { padding-left: var(--space-5); }
+.week-plan { margin: var(--space-2) 0 var(--space-3); padding: 0; list-style: none; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-nav); overflow: hidden; font-size: var(--text-body-sm); }
+.week-plan li { display: grid; grid-template-columns: calc(var(--space-16) + var(--space-4)) 1fr auto; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); }
+.week-plan li + li { border-top: var(--border-width) solid var(--color-border); }
+.week-plan-wk { color: var(--color-text-muted); font-weight: var(--weight-semibold); }
+.week-plan li.now { background: var(--color-accent-wash); font-weight: var(--weight-semibold); }
+.week-plan li.now .week-plan-wk { color: var(--color-accent-text); }
+.week-plan .badge { margin: 0; }
