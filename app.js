@@ -1055,7 +1055,7 @@ function openHighFive(c, stats) {
 async function loadOverview() {
   const quiet = (res) => (res.error ? (isMissingTable(res.error) ? [] : (toast(res.error.message, true), [])) : res.data);
   const [wRes, eRes, mRes, fRes, pbRes, prRes] = await Promise.all([
-    sb.from('workouts').select('*'),
+    sb.from('workouts').select('*').neq('added_by', 'import'),
     sb.from('excused_weeks').select('client_id,week_start'),
     sb.from('messages').select('client_id,sender,body,created_at').order('created_at', { ascending: false }).limit(1000),
     sb.from('workout_feedback').select('*'),
@@ -1422,7 +1422,7 @@ async function renderTrainerWorkouts(body, c) {
   });
 
   const [{ data, error }, ctx, excused] = await Promise.all([
-    sb.from('workouts').select('*').eq('client_id', c.id),
+    sb.from('workouts').select('*').neq('added_by', 'import').eq('client_id', c.id),
     loadTrainingData(c.id),
     loadExcused(c.id),
   ]);
@@ -1838,7 +1838,7 @@ const aimBox = (pr) => (pr.notes ? h('div', { class: 'goals program-aim' }, h('p
 async function renderClientProgramTab(body) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   const [{ data, error }, ctx, programs] = await Promise.all([
-    sb.from('workouts').select('*').eq('client_id', state.me.id).eq('is_draft', false)
+    sb.from('workouts').select('*').neq('added_by', 'import').eq('client_id', state.me.id).eq('is_draft', false)
       .order('workout_date', { ascending: true, nullsFirst: true })
       .order('created_at', { ascending: true }),
     loadTrainingData(state.me.id),
@@ -2199,7 +2199,7 @@ const homeSection = (title, action, iconName, ...content) => h('section', { clas
 async function renderClientHome(body) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   const [{ data, error }, excused, latestWins] = await Promise.all([
-    sb.from('workouts').select('id,title,workout_date,exercises,completed_at,created_at,program_id,program_week').eq('client_id', state.me.id).eq('is_draft', false),
+    sb.from('workouts').select('id,title,workout_date,exercises,completed_at,created_at,program_id,program_week').neq('added_by', 'import').eq('client_id', state.me.id).eq('is_draft', false),
     loadExcused(state.me.id),
     state.community ? loadWins(2) : [],
     state.notices ? loadNotices() : null,
@@ -2423,7 +2423,7 @@ function consistencyCard(stats) {
 async function renderClientProgress(body) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   const [{ data, error }, excused] = await Promise.all([
-    sb.from('workouts').select('id,workout_date,completed_at').eq('client_id', state.me.id).eq('is_draft', false),
+    sb.from('workouts').select('id,workout_date,completed_at').neq('added_by', 'import').eq('client_id', state.me.id).eq('is_draft', false),
     loadExcused(state.me.id),
   ]);
   if (!body.isConnected) return;
@@ -3365,7 +3365,7 @@ async function renderWorkoutPage() {
     // Rexy cheers new bests and workout milestones (1st, 10th, 25th…).
     let milestone = null;
     if (markDone && !done) {
-      const { data: doneList } = await sb.from('workouts').select('id,completed_at').eq('client_id', clientId);
+      const { data: doneList } = await sb.from('workouts').select('id,completed_at').neq('added_by', 'import').eq('client_id', clientId);
       const n = (doneList || []).filter((x) => x.completed_at).length;
       if (MILESTONES.includes(n)) milestone = n;
     }
@@ -4060,7 +4060,7 @@ async function renderProgramPage() {
   const total = pr.weeks * n;
   // A program already on the calendar (current or past): show how it went.
   if (pr.status === 'scheduled') {
-    const { data: ws } = await sb.from('workouts').select('*').eq('client_id', state.me.id).eq('program_id', pr.id).eq('is_draft', false);
+    const { data: ws } = await sb.from('workouts').select('*').neq('added_by', 'import').eq('client_id', state.me.id).eq('program_id', pr.id).eq('is_draft', false);
     if (state.activeProgram !== id) return;
     const list = ws || [];
     const { current } = sortPrograms(state.myPrograms, list);
@@ -4235,7 +4235,7 @@ function openSessionDetails(x, onDone) {
 async function renderClientCalendar(body, extraWeeksBefore = 0) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   const [{ data, error }] = await Promise.all([
-    sb.from('workouts').select('*').eq('client_id', state.me.id).eq('is_draft', false),
+    sb.from('workouts').select('*').neq('added_by', 'import').eq('client_id', state.me.id).eq('is_draft', false),
     state.sessions ? loadSessions(state.me.id) : null,
     state.myPrograms !== null ? loadPrograms(state.me.id).then((p) => { if (p) state.myPrograms = p; }) : null,
   ]);

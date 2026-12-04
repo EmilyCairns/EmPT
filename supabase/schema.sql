@@ -97,6 +97,11 @@ alter table public.workouts add column if not exists program_week int;
 alter table public.workouts add column if not exists planned_date date;
 -- Who added the workout: the trainer, or the client (their own extra session).
 alter table public.workouts add column if not exists added_by text not null default 'trainer' check (added_by in ('trainer', 'client'));
+-- 'import': a past session brought over from Trainerize. It is history only:
+-- its set_logs feed "Last" and lift history, but the app leaves it off the
+-- calendar, streaks, Rexy, milestones and the activity feed.
+alter table public.workouts drop constraint if exists workouts_added_by_check;
+alter table public.workouts add constraint workouts_added_by_check check (added_by in ('trainer', 'client', 'import'));
 
 -- Exercise library: one row per exercise, with an optional demo video
 -- link and coaching cues. Clients can read it; only the trainer edits it.
