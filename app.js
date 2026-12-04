@@ -1602,13 +1602,49 @@ function openWorkoutEditor(client, workout, onSaved, opts = {}) {
   });
 }
 
+// Workout notes. Lines like "Week 3: 2 min run, 2 min walk × 6" become a
+// week-by-week plan, with the week they're on (program_week) picked out;
+// "- " lines become a bullet list; everything else stays as paragraphs.
+const WEEK_LINE = /^weeks?\s+(\d+)(?:\s*[–-]\s*(\d+))?\s*[:·–-]\s*(.+)$/i;
+function workoutNotes(text, week = null, cls = 'notes') {
+  const lines = String(text).split('\n').map((l) => l.trim());
+  if (!lines.some((l) => WEEK_LINE.test(l) || l.startsWith('- '))) return h('p', { class: cls }, text);
+  const out = [];
+  let list = null;
+  let plan = null;
+  for (const l of lines) {
+    const m = l.match(WEEK_LINE);
+    if (m) {
+      const from = Number(m[1]);
+      const to = Number(m[2] || m[1]);
+      const now = week != null && week >= from && week <= to;
+      if (!plan) { plan = h('ol', { class: 'week-plan' }); out.push(plan); }
+      plan.append(h('li', { class: now ? 'now' : null },
+        h('span', { class: 'week-plan-wk' }, m[2] ? `Weeks ${from}–${to}` : `Week ${from}`),
+        h('span', {}, m[3]),
+        now ? h('span', { class: 'badge' }, 'This week') : null));
+      list = null;
+      continue;
+    }
+    plan = l ? null : plan;
+    if (l.startsWith('- ')) {
+      if (!list) { list = h('ul', { class: 'notes-list' }); out.push(list); }
+      list.append(h('li', {}, l.slice(2)));
+      continue;
+    }
+    list = null;
+    if (l) out.push(h('p', {}, l));
+  }
+  return h('div', { class: `${cls} workout-notes` }, out);
+}
+
 // A read-only look at a workout (a program's workouts have no date or log).
 function openWorkoutView(t, { label = '', onEdit = null } = {}) {
   const exercises = Array.isArray(t.exercises) ? t.exercises : [];
   const dlg = h('dialog', { class: 'dialog wide', 'aria-labelledby': 'workout-view-title' },
     label ? h('p', { class: 'eyebrow' }, label) : null,
     h('h2', { id: 'workout-view-title' }, t.title || 'Workout'),
-    t.notes ? h('p', { class: 'notes' }, t.notes) : null,
+    t.notes ? workoutNotes(t.notes) : null,
     exercises.length
       ? h('ol', { class: 'exercise-list' + (hasGroups(exercises) ? ' lettered' : '') }, exercises.map((e, i) => h('li', { 'data-label': exerciseLabels(exercises)[i] },
           h('span', { class: 'ex-title' }, e.name),
@@ -1677,7 +1713,7 @@ function workoutCard(w, { actions = [], onChange, trainerFor, maxes = [], logs =
         !draft && done ? h('span', { class: 'badge' }, `✓ Done · ${formatDateTime(w.completed_at)}`) : null),
       actions.length ? h('div', { class: 'actions' },
         actions.map(([label, fn]) => h('button', { class: 'btn ghost small' + (label === 'Delete' ? ' danger-text' : ''), onclick: fn }, label))) : null),
-    w.notes ? h('p', { class: 'notes' }, w.notes) : null,
+    w.notes ? workoutNotes(w.notes, w.program_week) : null,
     exercises.length
       ? h('ol', { class: 'exercise-list' + (hasGroups(exercises) ? ' lettered' : '') }, exercises.map((e, i) => {
           const target = state.lifting ? targetFor(e, maxes) : null;
@@ -3219,7 +3255,7 @@ async function renderWorkoutPage() {
     const lastText = (l) => (l ? [l.weight_kg != null ? `${Number(l.weight_kg)}` : null, l.reps != null ? `${l.reps}` : null].filter(Boolean).join(noKg ? '' : '×') || '–' : '–');
     const draw = () => fill(setsEl,
       h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
-        h('span', {}, '#'), h('span', { class: 'set-last' }, 'Last'), noKg ? null : h('span', {}, 'kg'), h('span', {}, timed ? 'Secs' : 'Reps'), restText ? h('span', {}, 'Rest') : null, barbell ? h('span') : null),
+        h('span', {}, '#'), h('span', { class: 'set-last' }, 'Last'), noKg ? null : h('span', {}, 'kg'), h('span', {}, timed ? 'Time' : 'Reps'), restText ? h('span', {}, 'Rest') : null, barbell ? h('span') : null),
       ...rows.map((r, j) => h('div', { class: 'set-row' + (hasReps(r) ? ' done' : '') },
         h('span', { class: 'set-num' }, String(j + 1)),
         // What they did on this set last time.
@@ -3364,7 +3400,7 @@ async function renderWorkoutPage() {
       own ? h('button', { class: 'btn ghost small', onclick: () => openOwnWorkoutDialog(w) }, 'Edit workout') : null),
     h('p', { class: 'eyebrow' }, [w.workout_date ? formatDate(w.workout_date) : 'Any day', w.program_week ? `Week ${w.program_week}` : null].filter(Boolean).join(' · ')),
     h('h1', {}, w.title),
-    w.notes ? h('p', { class: 'lead' }, w.notes) : null,
+    w.notes ? workoutNotes(w.notes, w.program_week, 'lead') : null,
     exercises.length ? progress : null,
     exercises.length ? h('div', { class: 'wp-list' }, sectionEls) : h('p', { class: 'muted' }, 'This workout has no exercises listed.'),
     own ? h('div', { class: 'own-actions' },
