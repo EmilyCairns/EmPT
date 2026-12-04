@@ -1412,8 +1412,14 @@ async function renderTrainerWorkouts(body, c) {
     if (!programs || !programsEl.isConnected) return;
     programsReady = true;
     drawToolbar();
+    const live = programs.filter((pr) => pr.status !== 'past');
+    const done = programs.filter((pr) => pr.status === 'past').sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
     if (programs.length) {
-      fill(programsEl, h('h3', {}, 'Programs'), h('div', { class: 'stack' }, programs.map((pr) => programCard(c, pr, refresh))));
+      fill(programsEl, h('h3', {}, 'Programs'),
+        live.length ? h('div', { class: 'stack' }, live.map((pr) => programCard(c, pr, refresh))) : null,
+        done.length ? h('details', { class: 'prog-week past-programs' },
+          h('summary', {}, h('span', { class: 'prog-week-title' }, 'Past programs'), h('span', { class: 'muted small' }, String(done.length))),
+          h('div', { class: 'stack' }, done.map((pr) => programCard(c, pr, refresh)))) : null);
     }
   });
   // A private reminder of injuries while planning (from the consult notes).
@@ -1880,15 +1886,19 @@ async function renderClientProgramTab(body) {
       h('summary', {}, h('span', { class: 'prog-week-title' }, 'Done and past'), h('span', { class: 'muted small' }, `${otherPast.length}`)),
       h('div', { class: 'stack' }, otherPast.map(card))) : null) : null;
 
-  const pastBlock = past.length ? h('section', {},
+  const finished = (programs || []).filter((p) => p.status === 'past')
+    .map((p) => ({ p, ws: null, first: p.start_date, last: p.start_date ? addDays(p.start_date, p.weeks * 7 - 1) : null }));
+  const allPast = [...past, ...finished].sort((a, b) => (b.first || '').localeCompare(a.first || ''));
+  const pastBlock = allPast.length ? h('section', {},
     h('h3', {}, 'Past programs'),
-    h('div', { class: 'stack' }, past.map(({ p, ws, first, last }) => {
-      const done = ws.filter((w) => w.completed_at).length;
+    h('div', { class: 'stack' }, allPast.map(({ p, ws, first, last }) => {
+      const done = ws ? ws.filter((w) => w.completed_at).length : 0;
       return h('button', { class: 'past-program', onclick: () => { state.activeProgram = p.id; renderClientApp(); } },
         h('span', { class: 'past-program-main' },
           h('b', {}, p.title),
-          h('span', { class: 'muted small' }, [first && last ? `${shortDay(first)} – ${shortDay(last)}` : null, `${p.weeks} week${p.weeks === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
-        h('span', { class: 'past-program-score' }, `${done}/${ws.length}`, h('small', {}, 'done')));
+          h('span', { class: 'muted small' }, [first && last ? rangeText(first, last) : null, `${p.weeks} week${p.weeks === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
+        ws ? h('span', { class: 'past-program-score' }, `${done}/${ws.length}`, h('small', {}, 'done'))
+          : h('span', { class: 'past-program-score' }, String(p.days_per_week), h('small', {}, 'a week')));
     }))) : null;
 
   fill(body, h('div', { class: 'stack program-tab' }, state.lifting ? h('div', { class: 'row-end' }, ownWorkoutButton()) : null, offerCard, currentBlock, otherBlock, pastBlock));
@@ -3842,6 +3852,12 @@ function renderCalendarPanel() {
 const WEEKDAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 const isoDow = (key) => ((dateOf(key).getDay() + 6) % 7) + 1;
 const letter = (i) => String.fromCharCode(65 + i); // A, B, C…
+const monthYear = (key) => dateOf(key).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// "6 May – 25 Aug 2026" (the year only once when both dates share it).
+const rangeText = (a, b) => {
+  const sameYear = a.slice(0, 4) === b.slice(0, 4);
+  return `${dateOf(a).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })} – ${monthYear(b)}`;
+};
 const daysText = (days) => (days || []).map((d) => WEEKDAYS[d - 1]?.[1]).filter(Boolean).join(', ');
 
 // null when the database doesn't have programs yet (the features stay hidden).
@@ -3930,9 +3946,11 @@ function programCard(c, pr, refresh) {
   const n = pr.days_per_week;
   const who = firstName(c.full_name);
   const ready = templatesDone(pr);
+  const locked = pr.status === 'scheduled' || pr.status === 'past';
   const status = {
     draft: `Draft · not visible to ${who}`,
     offered: `Sent · waiting for ${who} to pick days`,
+    past: `Finished · ${who} sees it under Past programs`,
     scheduled: pr.flexible ? `Started ${pr.start_date ? shortDay(pr.start_date) : ''} · no set days` : `On the calendar · ${daysText(pr.training_days)} from ${pr.start_date ? shortDay(pr.start_date) : ''}`,
   }[pr.status];
   const editTemplate = (i) => {
@@ -3957,11 +3975,11 @@ function programCard(c, pr, refresh) {
       h('span', { class: 'slot-letter', 'aria-hidden': 'true' }, letter(i)),
       h('span', { class: 'slot-name' }, t?.title || h('span', { class: 'muted' }, 'Not written yet'),
         t ? h('span', { class: 'muted small' }, ` · ${t.exercises?.length || 0} exercise${t.exercises?.length === 1 ? '' : 's'}`) : null),
-      t ? h('button', { class: 'btn ghost small', onclick: () => openWorkoutView(t, { label: `${pr.title} · workout ${letter(i)}`, onEdit: pr.status === 'scheduled' ? null : () => editTemplate(i) }) }, 'View') : null,
-      pr.status === 'scheduled' ? null : h('button', { class: 'btn ghost small', onclick: () => editTemplate(i) }, t ? 'Edit' : 'Write'));
+      t ? h('button', { class: 'btn ghost small', onclick: () => openWorkoutView(t, { label: `${pr.title} · workout ${letter(i)}`, onEdit: locked ? null : () => editTemplate(i) }) }, 'View') : null,
+      locked ? null : h('button', { class: 'btn ghost small', onclick: () => editTemplate(i) }, t ? 'Edit' : 'Write'));
   }));
   const actions = [
-    ['Edit details', () => openProgramDialog(c, pr, refresh)],
+    pr.status === 'past' ? null : ['Edit details', () => openProgramDialog(c, pr, refresh)],
     pr.status === 'draft' && ready && c.email ? [`Send to ${who}`, async () => {
       if (!confirm(`Send "${pr.title}" to ${who}? They'll be asked to pick their training days.`)) return;
       const { error } = await sb.from('programs').update({ status: 'offered' }).eq('id', pr.id);
@@ -3969,7 +3987,7 @@ function programCard(c, pr, refresh) {
       toast(`Sent. ${who} will see it on their Home page.`);
       refresh();
     }, 'primary small'] : null,
-    pr.status !== 'scheduled' && ready ? ['Choose days for them', () => openScheduleDialog(c, pr, refresh)] : null,
+    (pr.status === 'draft' || pr.status === 'offered') && ready ? ['Choose days for them', () => openScheduleDialog(c, pr, refresh)] : null,
     ['Delete', async () => {
       if (!confirm(`Delete "${pr.title}"? Its upcoming workouts that haven't been done are deleted too. Finished ones stay in their history.`)) return;
       const { error: wErr } = await sb.from('workouts').delete().eq('program_id', pr.id).is('completed_at', null);
@@ -3983,10 +4001,13 @@ function programCard(c, pr, refresh) {
   return h('article', { class: 'card program' + (pr.status === 'draft' ? ' draft' : '') },
     h('p', { class: 'eyebrow' }, status),
     h('h4', {}, pr.title),
-    h('p', { class: 'muted small' }, `${pr.weeks} week${pr.weeks === 1 ? '' : 's'} · ${n} workout${n === 1 ? '' : 's'} a week · the same workouts each week`),
+    h('p', { class: 'muted small' }, pr.status === 'past'
+      ? [pr.start_date ? rangeText(pr.start_date, addDays(pr.start_date, pr.weeks * 7 - 1)) : null, `${pr.weeks} week${pr.weeks === 1 ? '' : 's'}`, `${n} workout${n === 1 ? '' : 's'} a week`].filter(Boolean).join(' · ')
+      : `${pr.weeks} week${pr.weeks === 1 ? '' : 's'} · ${n} workout${n === 1 ? '' : 's'} a week · the same workouts each week`),
     pr.notes ? h('p', { class: 'notice-body' }, pr.notes) : null,
     slots,
-    pr.status === 'scheduled'
+    pr.status === 'past' ? null
+    : pr.status === 'scheduled'
       ? h('p', { class: 'muted small' }, `To change weights for a particular week, edit that week's workouts below (they're labelled Week 1, Week 2…).`)
       : !ready ? h('p', { class: 'muted small' }, `Write all ${n} workouts, then send it to ${who}.`)
         : !c.email && pr.status === 'draft' ? h('p', { class: 'muted small' }, `${who} has no account yet: add their email to send it, or choose days for them.`) : null,
@@ -4075,6 +4096,27 @@ async function renderProgramPage() {
       h('div', { class: 'stack prog-weeks' }, programWeeks(pr, list, isCurrent ? currentWeekOf(pr, list) : null))));
     return;
   }
+  const workoutsList = () => h('div', { class: 'stack' }, (pr.templates || []).map((t, i) => t && h('article', { class: 'card' },
+    h('p', { class: 'eyebrow' }, `Workout ${letter(i)}`),
+    h('h4', {}, t.title),
+    t.notes ? workoutNotes(t.notes) : null,
+    exerciseLines(t, 8))));
+  if (pr.status === 'past') {
+    const end = pr.start_date ? addDays(pr.start_date, pr.weeks * 7 - 1) : null;
+    mountClient(header(), h('main', { class: 'client-main program-page' },
+      h('button', { class: 'btn ghost small back-link', onclick: leave }, '← Back'),
+      h('p', { class: 'eyebrow' }, 'Past program'),
+      h('h1', {}, pr.title),
+      pr.start_date ? h('p', { class: 'muted' }, rangeText(pr.start_date, end)) : null,
+      aimBox(pr),
+      h('div', { class: 'program-facts' },
+        h('div', {}, h('b', {}, String(pr.weeks)), h('span', {}, `week${pr.weeks === 1 ? '' : 's'}`)),
+        h('div', {}, h('b', {}, String(n)), h('span', {}, 'a week')),
+        h('div', {}, h('b', {}, String(total)), h('span', {}, 'workouts'))),
+      h('h3', {}, 'The workouts'),
+      workoutsList()));
+    return;
+  }
   let action;
   {
     const sp = schedulePicker(pr);
@@ -4118,11 +4160,7 @@ async function renderProgramPage() {
       h('div', {}, h('b', {}, String(total)), h('span', {}, 'workouts'))),
     h('h3', {}, 'The workouts'),
     h('p', { class: 'muted small' }, 'You do the same workouts every week. The weights go up as you get stronger.'),
-    h('div', { class: 'stack' }, (pr.templates || []).map((t, i) => t && h('article', { class: 'card' },
-      h('p', { class: 'eyebrow' }, `Workout ${letter(i)}`),
-      h('h4', {}, t.title),
-      t.notes ? h('p', { class: 'notice-body' }, t.notes) : null,
-      exerciseLines(t, 8)))),
+    workoutsList(),
     action));
 }
 

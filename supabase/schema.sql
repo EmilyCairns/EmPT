@@ -400,6 +400,9 @@ begin
   if pr.status = 'scheduled' then
     raise exception 'This program is already on the calendar';
   end if;
+  if pr.status = 'past' then
+    raise exception 'This program is finished';
+  end if;
   select array_agg(x order by x) into days from (select distinct unnest(p_days) as x) s where x between 1 and 7;
   if coalesce(array_length(days, 1), 0) <> pr.days_per_week then
     raise exception 'Pick exactly % days', pr.days_per_week;
@@ -433,6 +436,14 @@ $$;
 -- start with no day; the client puts each on a day when they plan it, or it
 -- gets the day they log it.
 alter table public.programs add column if not exists flexible boolean not null default false;
+-- 'past': a finished block shown to the client read-only under Past programs
+-- (e.g. old blocks brought over from Trainerize). start_date + weeks give its
+-- dates; it has no workouts of its own. Past blocks may have more than 7
+-- workouts (some old Trainerize blocks had 8).
+alter table public.programs drop constraint if exists programs_status_check;
+alter table public.programs add constraint programs_status_check check (status in ('draft', 'offered', 'scheduled', 'past'));
+alter table public.programs drop constraint if exists programs_days_per_week_check;
+alter table public.programs add constraint programs_days_per_week_check check (days_per_week between 1 and 7 or (status = 'past' and days_per_week between 1 and 14));
 create or replace function public.start_program_flexible(p_program_id uuid)
 returns int
 language plpgsql security definer set search_path = ''
@@ -450,6 +461,9 @@ begin
   end if;
   if pr.status = 'scheduled' then
     raise exception 'This program is already started';
+  end if;
+  if pr.status = 'past' then
+    raise exception 'This program is finished';
   end if;
   if jsonb_array_length(pr.templates) <> pr.days_per_week then
     raise exception 'This program isn''t finished yet';
