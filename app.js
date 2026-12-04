@@ -1012,11 +1012,11 @@ function trainerStreakCard(c, workouts, excused, refresh) {
       h('p', { class: 'streak-line' },
         stats.streak ? [h('b', {}, String(stats.streak)), ` ${stats.streak === 1 ? 'week' : 'weeks'} in a row`] : 'No current streak',
         stats.best ? ` · best ${stats.best}` : '',
-        stats.justSealed ? h('span', { class: 'badge' }, `Just earned the ${stats.streak}-week seal`) : null),
+        stats.justSealed ? h('span', { class: 'badge' }, `Rexy just grew: ${rexyStage(stats.streak)?.name}`) : null),
       highFive),
     h('div', { class: 'streak-more' },
       h('details', {},
-        h('summary', {}, 'Seals'),
+        h('summary', {}, 'Rexy'),
         sealRow(stats),
         h('p', { class: 'muted small' }, nextSealText(stats).replace('your', 'the'))),
       restWeeks));
@@ -1026,7 +1026,7 @@ function trainerStreakCard(c, workouts, excused, refresh) {
 function openHighFive(c, stats) {
   const name = firstName(c.full_name);
   const text = stats.justSealed
-    ? `High five, ${name}! ${stats.streak} weeks in a row and your ${stats.streak}-week seal is earned. So proud of you.`
+    ? `High five, ${name}! ${stats.streak} weeks in a row and your Rexy just grew into ${rexyStage(stats.streak)?.name}. T-rexcellent!`
     : stats.streak > 1
       ? `High five, ${name}! ${stats.streak} weeks in a row. Keep it going!`
       : `High five, ${name}! Great work this week.`;
@@ -1950,7 +1950,7 @@ const addDays = (key, n) => { const d = dateOf(key); d.setDate(d.getDate() + n);
 // planned, and rest weeks the trainer has marked, pause the streak instead of
 // breaking it. Seals are earned from the best streak ever, so they're kept
 // even after a streak ends.
-const STREAK_SEALS = [2, 4, 8, 12, 26, 52];
+const STREAK_SEALS = [2, 4, 8, 12, 16, 26, 52]; // weeks in a row that grow Rexy (see REXY_STAGES)
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Rest weeks for a client as a Set of Monday keys, or null when the database
@@ -2004,17 +2004,57 @@ function streakStats(workouts, excused, todayK = today()) {
   return { weeks, thisWeek, weekStart, streak, best, nextSeal, justSealed: thisWeek.hit && STREAK_SEALS.includes(streak) && streak === best };
 }
 
-// The row of milestone seals: earned ones stamped in terracotta, the rest outlined.
+// ---------------------------------------------------------------------------
+// Rexy: Emily's dinosaur. Streak milestones hatch and grow him (in place of
+// the old seals), and he pops up to cheer PBs and milestones.
+// ---------------------------------------------------------------------------
+const REXY_STAGES = [
+  { weeks: 2, name: 'Egg', img: 'stage-1.svg' },
+  { weeks: 4, name: 'Wobbly egg', img: 'stage-2.svg' },
+  { weeks: 8, name: 'Hatchling', img: 'stage-3.svg' },
+  { weeks: 12, name: 'Little Rexy', img: 'stage-4.svg' },
+  { weeks: 16, name: 'Rexy', img: 'rexy-plain.png' },
+  { weeks: 26, name: 'Lifter Rexy', img: 'rexy.png' },
+  { weeks: 52, name: 'Rexy Royalty', img: 'rexy-royal.png' },
+];
+const rexyStage = (weeks) => [...REXY_STAGES].reverse().find((x) => weeks >= x.weeks) || null;
+const rexyImg = (file, cls = 'rexy-img') => h('img', { src: `img/rexy/${file}`, alt: '', class: cls, decoding: 'async' });
+const pickLine = (lines) => lines[Math.floor(Math.random() * lines.length)];
+const REXY_PB = ['T-rexcellent work!', 'Daymmmnnnnn queen!', 'Stronger than yesterday. Obsessed.', 'Look at you go!', 'Rexy is shook.', 'Big lift energy.', 'Rexy’s tiny arms could never.'];
+const REXY_WEEK = ['T-rexcellent week!', 'Daymmmnnnnn, every workout done!', 'Consistency queen behaviour.', 'Another week in the bank. Iconic.', 'You showed up every time. Love that.'];
+const REXY_DONE = ['T-rexcellent work!', 'Done and dusted.', 'Daymmmnnnnn, look at you!', 'Another one in the bank.', 'Rexy is proud of you.', 'You did the thing!'];
+
+// The row of Rexy stages: hatched ones in colour, the rest as dashed eggs.
 function sealRow(stats) {
-  return h('ol', { class: 'seals', 'aria-label': 'Streak seals' }, STREAK_SEALS.map((m) => {
-    const earned = stats.best >= m;
-    return h('li', { class: 'seal' + (earned ? ' earned' : ''), 'aria-label': `${m}-week seal: ${earned ? 'earned' : 'not yet'}` },
-      h('i', { 'aria-hidden': 'true' }, h('b', {}, String(m))), h('span', { 'aria-hidden': 'true' }, 'weeks'));
+  return h('ol', { class: 'seals rexy-row', 'aria-label': 'Rexy stages' }, REXY_STAGES.map((x) => {
+    const earned = stats.best >= x.weeks;
+    return h('li', { class: 'seal' + (earned ? ' earned' : ''), 'aria-label': `${x.name}, ${x.weeks} weeks in a row: ${earned ? 'unlocked' : 'not yet'}` },
+      rexyImg(earned ? x.img : 'stage-0.svg', 'rexy-stage'),
+      h('b', { 'aria-hidden': 'true' }, earned ? x.name : '?'),
+      h('span', { 'aria-hidden': 'true' }, `${x.weeks} wks`));
   }));
 }
-const nextSealText = (stats) => (stats.nextSeal
-  ? `${plural(stats.nextSeal - stats.streak, 'more week')} to your ${stats.nextSeal}-week seal.`
-  : 'Every seal earned. Incredible.');
+const nextSealText = (stats) => {
+  const next = REXY_STAGES.find((x) => x.weeks === stats.nextSeal);
+  return next
+    ? `${plural(stats.nextSeal - stats.streak, 'more week')} in a row until Rexy grows: ${next.name}.`
+    : 'Rexy Royalty unlocked. Bow down. 👑';
+};
+
+// Rexy pops up to cheer: a dialog with him, a big title and silly lines.
+// Resolves when it's closed.
+function rexyCelebrate({ img = 'rexy.png', title, lines = [], button = 'Keep it going' }) {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'dialog celebrate rexy-pop', 'aria-labelledby': 'rexy-title' },
+      rexyImg(img, 'rexy-hero'),
+      h('h2', { id: 'rexy-title' }, title),
+      lines.filter(Boolean).map((l) => h('p', {}, l)),
+      h('form', { method: 'dialog' }, h('button', { class: 'btn primary block' }, button)));
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
 
 // A wax seal stamps onto the screen the first time a week is completed.
 function celebrateWeek(stats) {
@@ -2023,15 +2063,15 @@ function celebrateWeek(stats) {
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, '1');
   } catch { /* storage blocked: celebrate anyway */ }
-  const dlg = h('dialog', { class: 'dialog celebrate', 'aria-labelledby': 'celebrate-title' },
-    h('div', { class: 'big-seal', 'aria-hidden': 'true' }, h('b', {}, String(stats.streak)), h('span', {}, stats.streak === 1 ? 'week' : 'weeks')),
-    h('h2', { id: 'celebrate-title' }, 'Week sealed!'),
-    h('p', {}, stats.streak > 1 ? `That's ${stats.streak} weeks in a row. Every workout done.` : 'Every workout done this week. That’s the start of a streak.'),
-    stats.justSealed ? h('p', { class: 'seal-earned' }, `You’ve earned your ${stats.streak}-week seal.`) : null,
-    h('form', { method: 'dialog' }, h('button', { class: 'btn primary block' }, 'Keep it going')));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+  const stage = rexyStage(stats.streak);
+  rexyCelebrate({
+    img: stats.justSealed && stage ? stage.img : 'rexy.png',
+    title: stats.justSealed && stage ? `Rexy grew: ${stage.name}!` : pickLine(REXY_WEEK),
+    lines: [
+      stats.streak > 1 ? `${stats.streak} weeks in a row, every workout done.` : 'Every workout done this week. That’s the start of a streak.',
+      stats.justSealed ? null : nextSealText(stats),
+    ],
+  });
 }
 
 // "Back squat 4×8" style lines for a workout, the first few only.
@@ -2219,7 +2259,7 @@ async function renderClientHome(body) {
   const left = Math.max(0, target - thisWeek.done);
   let weekMsg;
   if (!target) weekMsg = thisWeek.done ? `${plural(thisWeek.done, 'workout')} done, nothing else planned.` : 'Nothing planned this week yet.';
-  else if (!left) weekMsg = 'Every workout done. Week sealed!';
+  else if (!left) weekMsg = 'Every workout done. T-rexcellent!';
   else if (thisWeek.excused) weekMsg = `A rest week from ${TRAINER_NAME}: your streak is paused, not lost.`;
   else weekMsg = `${thisWeek.done} of ${target} done${streak > 0 ? ` · ${left} more to keep your streak` : ''}`;
   const dots = h('ol', { class: 'week-dots', 'aria-label': 'This week' }, thisWeek.keys.map((k, i) => {
@@ -2233,7 +2273,7 @@ async function renderClientHome(body) {
   const streakSeal = h('button', {
     class: 'streak-mini' + (thisWeek.hit ? ' sealed' : ''),
     onclick: () => goTab('progress'),
-    'aria-label': `${plural(streak, 'week')} in a row${thisWeek.hit ? ', this week sealed' : ''}. See your progress`,
+    'aria-label': `${plural(streak, 'week')} in a row${thisWeek.hit ? ', this week done' : ''}. See your progress`,
   }, h('b', { 'aria-hidden': 'true' }, String(streak)), h('span', { 'aria-hidden': 'true' }, 'streak'));
   const weekStrip = workouts.length ? homeSection('This week', state.lifting ? ownWorkoutButton() : null, 'calendar',
     h('div', { class: 'week-strip' }, dots, streakSeal),
@@ -2329,7 +2369,7 @@ function consistencyCard(stats) {
       h('div', {}, h('b', {}, String(stats.best)), h('span', {}, 'best streak')),
       h('div', {}, h('b', {}, String(total12)), h('span', {}, 'workouts done'))),
     sealRow(stats),
-    h('p', { class: 'muted small' }, `${nextSealText(stats)} Seals are yours to keep, even if a streak ends.`),
+    h('p', { class: 'muted small' }, `${nextSealText(stats)} Rexy never shrinks, even if a streak ends.`),
     h('div', { class: 'bars', role: 'img', 'aria-label': `Workouts done per week for the last 12 weeks: ${weeks.map((w) => w.done).join(', ')}` },
       weeks.map((w, i) => h('div', { class: 'bar-col' + (w.excused ? ' rest' : ''), title: `Week of ${shortDay(w.start)}: ${w.done} of ${w.planned} done${w.excused ? ' (rest week)' : ''}` },
         h('div', { class: 'bar-track' },
@@ -3286,9 +3326,22 @@ async function renderWorkoutPage() {
       if (doneError) toast(doneError.message, true);
     }
     remember(draftKey, null);
-    toast(prs.length
-      ? `New best! ${prs.map((p) => `${p.name} ${p.reps}RM ${kg(p.weight)}`).join(', ')}`
-      : markDone ? 'Nice work! Workout finished.' : 'Saved. Come back to it any time.');
+    // Rexy cheers new bests and workout milestones (1st, 10th, 25th…).
+    let milestone = null;
+    if (markDone && !done) {
+      const { data: doneList } = await sb.from('workouts').select('id,completed_at').eq('client_id', clientId);
+      const n = (doneList || []).filter((x) => x.completed_at).length;
+      if (MILESTONES.includes(n)) milestone = n;
+    }
+    const prLine = prs.length ? prs.map((p) => `${p.name}: ${p.reps}RM ${kg(p.weight)}`).join(' · ') : null;
+    if (prs.length || milestone) {
+      await rexyCelebrate({
+        title: prs.length ? pickLine(REXY_PB) : milestone === 1 ? 'First workout done!' : `${milestone}th workout!`,
+        lines: [prLine && `New PB! ${prLine}`, milestone && prs.length ? `And that’s workout number ${milestone}. Iconic.` : milestone === 1 ? 'The start of something big. Rexy is so proud.' : milestone ? pickLine(REXY_DONE) : null],
+      });
+    } else {
+      toast(markDone ? `${pickLine(REXY_DONE)} Workout finished.` : 'Saved. Come back to it any time.');
+    }
     if (markDone && ctx.feedback) openCheckinDialog(w, { clientId, existing: fb, onDone: leave });
     else leave();
   }
@@ -4559,7 +4612,7 @@ function openExerciseDialog(x) {
 // ---------------------------------------------------------------------------
 
 const REACTIONS = ['🙌', '🔥', '💪', '👏'];
-const WIN_KINDS = { pb: 'Personal best', seal: 'Streak seal', program: 'Program finished', milestone: 'Milestone', shoutout: 'Shout-out' };
+const WIN_KINDS = { pb: 'Personal best', seal: 'Rexy grew', program: 'Program finished', milestone: 'Milestone', shoutout: 'Shout-out' };
 const WORKOUT_MILESTONES = [10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000];
 
 // Client: { member } (are they sharing?). Trainer: { members } (who is).
@@ -4611,7 +4664,7 @@ function shareNewWins(workouts, stats) {
   const since = addDays(today(), -14);
   const doneDay = (w) => dayKey(new Date(w.completed_at));
   if (stats.justSealed) {
-    postWin(state.me.id, 'seal', `seal:${stats.streak}`, `earned the ${stats.streak}-week seal: ${stats.streak} weeks in a row, every workout done`);
+    postWin(state.me.id, 'seal', `seal:${stats.streak}`, `grew Rexy to ${rexyStage(stats.streak)?.name || 'the next stage'}: ${stats.streak} weeks in a row, every workout done`);
   }
   const done = workouts.filter((w) => w.completed_at).sort((a, b) => a.completed_at.localeCompare(b.completed_at));
   const milestone = [...WORKOUT_MILESTONES].reverse().find((n) => done.length >= n);
@@ -4690,7 +4743,7 @@ function winCard(w, { onRemoved } = {}) {
   return card;
 }
 
-const SHARED_LIST = 'Your first name and your wins: personal bests (with the weight), streak seals, finished programs and workout milestones.';
+const SHARED_LIST = 'Your first name and your wins: personal bests (with the weight), Rexy milestones, finished programs and workout milestones.';
 
 async function renderClientWins(body) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
@@ -4742,7 +4795,7 @@ async function renderCommunityPanel() {
       h('button', { class: 'btn ghost small back', onclick: () => { state.view = 'client'; renderClientList(); renderPanel(); } }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, 'Team wins'),
-        h('p', { class: 'muted small' }, 'Clients who choose to share see each other’s personal bests, streak seals, finished programs and workout milestones, and can react. First names only.')),
+        h('p', { class: 'muted small' }, 'Clients who choose to share see each other’s personal bests, Rexy milestones, finished programs and workout milestones, and can react. First names only.')),
       h('button', { class: 'btn primary small', onclick: () => openShoutOut(refresh) }, '+ Shout-out')),
     h('p', { class: 'muted small' }, sharing.length
       ? `Sharing: ${sharing.join(', ')}`
