@@ -1706,3 +1706,15 @@ body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height)
 .skip-days { margin: var(--space-6) 0 var(--space-3); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-border); }
 .own-ex-head { padding-bottom: 0; border-bottom: 0; color: var(--color-text-muted); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); text-transform: uppercase; }
 .own-ex-head span:nth-child(3), .own-ex-head span:nth-child(4) { text-align: center; }
+/* ---- Rexy (the owner's mascot, in his own red / pink / blue: an approved
+   exception to the palette, like the plate colours) ---------------------- */
+.rexy-row { grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; }
+.rexy-row .seal { gap: calc(var(--space-1) / 2); text-align: center; }
+.rexy-stage { width: 100%; max-width: var(--space-16); aspect-ratio: 1; object-fit: contain; }
+.rexy-row .seal:not(.earned) .rexy-stage { opacity: 0.6; }
+.rexy-row .seal b { font-family: var(--font-body); font-size: var(--text-mono); font-weight: var(--weight-semibold); line-height: var(--leading-eyebrow); }
+.rexy-row .seal.earned b { color: var(--color-accent-text); }
+.rexy-pop { text-align: center; }
+.rexy-hero { display: block; width: calc(var(--space-20) + var(--space-16)); max-width: 60%; margin: 0 auto var(--space-2); animation: stamp var(--motion-stamp) both; }
+.rexy-pop h2 { margin: var(--space-2) 0; font-size: var(--text-heading); }
+.rexy-pop p { margin: 0 0 var(--space-3); }
