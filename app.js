@@ -1773,13 +1773,67 @@ function renderClientApp() {
 // stays "current" until a week after its last workout.
 function sortPrograms(programs, workouts) {
   const todayK = today();
+  const forOngoing = (programs || []).find((p) => p.status === 'scheduled' && p.ongoing);
   const scheduled = (programs || []).filter((p) => p.status === 'scheduled').map((p) => {
     const ws = workouts.filter((w) => w.program_id === p.id);
     const dates = ws.map((w) => w.workout_date).filter(Boolean).sort();
     return { p, ws, first: dates[0] || p.start_date, last: dates.at(-1) || p.start_date };
   }).sort((a, b) => (b.first || '').localeCompare(a.first || ''));
-  const current = scheduled.find((x) => x.last && x.last >= addDays(todayK, -7)) || null;
+  const current = (forOngoing && scheduled.find((x) => x.p === forOngoing)) || scheduled.find((x) => x.last && x.last >= addDays(todayK, -7)) || null;
   return { current, past: scheduled.filter((x) => x !== current) };
+}
+
+// Last day of a finished program: when an ongoing one was ended, else start + weeks.
+const programEnd = (p) => p.ended_on || (p.start_date ? addDays(p.start_date, p.weeks * 7 - 1) : null);
+const programWeeksText = (p) => {
+  const end = programEnd(p);
+  const wks = p.ongoing && p.start_date && end ? Math.max(1, Math.round((dateOf(end) - dateOf(p.start_date)) / 6048e5)) : p.weeks;
+  return `${wks} week${wks === 1 ? '' : 's'}`;
+};
+const offerLine = (p) => (p.ongoing
+  ? `Ongoing · ${p.days_per_week} workout${p.days_per_week === 1 ? '' : 's'} to pick from`
+  : `${p.weeks} week${p.weeks === 1 ? '' : 's'} · ${p.days_per_week} workout${p.days_per_week === 1 ? '' : 's'} a week`);
+
+// Ongoing programs: start one of its workouts on a day (today unless given).
+// Today's opens straight away; a later day is just planned.
+async function startOngoing(pr, i, date = null) {
+  const { data, error } = await sb.rpc('start_ongoing_workout', { p_program_id: pr.id, p_day: i, p_date: date || today() });
+  if (error) { toast(error.message, true); return null; }
+  if (!date || date === today()) { state.activeWorkout = data; renderClientApp(); }
+  return data;
+}
+
+// The client's ongoing program on the Program tab: its workouts, each with Start.
+function ongoingBlock({ p: pr, ws }) {
+  const todayK = today();
+  const done = ws.filter((w) => w.completed_at).sort((a, b) => (a.workout_date || '').localeCompare(b.workout_date || ''));
+  const weekStart = mondayKey(todayK);
+  const rows = (pr.templates || []).map((t, i) => {
+    if (!t) return null;
+    const mine = done.filter((w) => w.program_day === i);
+    const open = ws.find((w) => w.program_day === i && !w.completed_at && w.workout_date === todayK);
+    const n = (t.exercises || []).length;
+    return h('li', { class: 'prog-row' + (open ? ' today' : '') },
+      h('div', { class: 'prog-row-date' }, h('span', {}, 'Workout'), h('b', {}, letter(i))),
+      h('div', { class: 'prog-row-main' },
+        h('b', {}, t.title),
+        h('span', {}, [`${n} exercise${n === 1 ? '' : 's'}`, mine.length ? `Last done ${shortDay(mine.at(-1).workout_date)}` : 'Not done yet'].join(' · '))),
+      state.lifting ? h('button', { class: 'btn small' + (open ? ' primary' : ''), onclick: () => startOngoing(pr, i) }, open ? 'Continue' : 'Start') : null);
+  });
+  const recent = done.slice(-8).reverse();
+  return h('section', { class: 'program-current' },
+    h('p', { class: 'eyebrow' }, 'Your program · ongoing'),
+    h('h2', { class: 'program-title' }, pr.title),
+    aimBox(pr),
+    h('div', { class: 'program-facts' },
+      h('div', {}, h('b', {}, String(done.length)), h('span', {}, 'workouts done')),
+      h('div', {}, h('b', {}, String(done.filter((w) => (w.workout_date || '') >= weekStart).length)), h('span', {}, 'this week')),
+      h('div', {}, h('b', { class: 'facts-days' }, pr.start_date ? shortDay(pr.start_date) : '–'), h('span', {}, 'started'))),
+    h('p', { class: 'muted small' }, 'Do whichever workout suits you each time you train. It goes on your calendar on the day you do it.'),
+    h('ol', { class: 'prog-rows' }, rows),
+    recent.length ? h('details', { class: 'prog-week' },
+      h('summary', {}, h('span', { class: 'prog-week-title' }, 'Done lately'), h('span', { class: 'muted small' }, String(done.length))),
+      h('ol', { class: 'prog-rows' }, recent.map(programRow))) : null);
 }
 
 // Programs started without set days: workouts with no day yet, in the order to do them.
@@ -1862,10 +1916,10 @@ async function renderClientProgramTab(body) {
   const offerCard = offered ? h('section', { class: 'card program-offer' },
     h('p', { class: 'eyebrow' }, `New program from ${TRAINER_NAME}`),
     h('h2', {}, offered.title),
-    h('p', { class: 'muted small' }, `${offered.weeks} week${offered.weeks === 1 ? '' : 's'} · ${offered.days_per_week} workout${offered.days_per_week === 1 ? '' : 's'} a week`),
-    h('button', { class: 'btn primary block', onclick: () => { state.activeProgram = offered.id; renderClientApp(); } }, 'See it and pick your days →')) : null;
+    h('p', { class: 'muted small' }, offerLine(offered)),
+    h('button', { class: 'btn primary block', onclick: () => { state.activeProgram = offered.id; renderClientApp(); } }, offered.ongoing ? 'See it and start →' : 'See it and pick your days →')) : null;
 
-  const currentBlock = current ? h('section', { class: 'program-current' },
+  const currentBlock = current?.p.ongoing ? ongoingBlock(current) : current ? h('section', { class: 'program-current' },
     h('p', { class: 'eyebrow' }, `Your program · Week ${currentWeekOf(current.p, current.ws)} of ${current.p.weeks}`),
     h('h2', { class: 'program-title' }, current.p.title),
     aimBox(current.p),
@@ -1887,7 +1941,7 @@ async function renderClientProgramTab(body) {
       h('div', { class: 'stack' }, otherPast.map(card))) : null) : null;
 
   const finished = (programs || []).filter((p) => p.status === 'past')
-    .map((p) => ({ p, ws: null, first: p.start_date, last: p.start_date ? addDays(p.start_date, p.weeks * 7 - 1) : null }));
+    .map((p) => ({ p, ws: null, first: p.start_date, last: programEnd(p) }));
   const allPast = [...past, ...finished].sort((a, b) => (b.first || '').localeCompare(a.first || ''));
   const pastBlock = allPast.length ? h('section', {},
     h('h3', {}, 'Past programs'),
@@ -1896,7 +1950,7 @@ async function renderClientProgramTab(body) {
       return h('button', { class: 'past-program', onclick: () => { state.activeProgram = p.id; renderClientApp(); } },
         h('span', { class: 'past-program-main' },
           h('b', {}, p.title),
-          h('span', { class: 'muted small' }, [first && last ? rangeText(first, last) : null, `${p.weeks} week${p.weeks === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
+          h('span', { class: 'muted small' }, [first && last ? rangeText(first, last) : null, ws ? `${p.weeks} week${p.weeks === 1 ? '' : 's'}` : programWeeksText(p)].filter(Boolean).join(' · '))),
         ws ? h('span', { class: 'past-program-score' }, `${done}/${ws.length}`, h('small', {}, 'done'))
           : h('span', { class: 'past-program-score' }, String(p.days_per_week), h('small', {}, 'a week')));
     }))) : null;
@@ -2238,7 +2292,7 @@ async function renderClientHome(body) {
   const { current } = sortPrograms(state.myPrograms, workouts);
   const statusLine = h('p', { class: 'home-status' },
     dateOf(todayK).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
-    current ? ` · Week ${currentWeekOf(current.p, current.ws)} of ${current.p.weeks}, ${current.p.title}` : null);
+    current ? (current.p.ongoing ? ` · ${current.p.title}` : ` · Week ${currentWeekOf(current.p, current.ws)} of ${current.p.weeks}, ${current.p.title}`) : null);
 
   // ---- Today: the one card that stands out ----
   const todays = plannedOn(todayK);
@@ -2281,6 +2335,14 @@ async function renderClientHome(body) {
       state.lifting ? h('button', { class: 'btn primary block', onclick: () => open(next) }, 'Start workout →') : null,
       h('button', { class: 'btn block', onclick: () => goTab('calendar') }, 'Plan my week'),
       seeExercises(next));
+  } else if (current?.p.ongoing && state.lifting) {
+    const pr = current.p;
+    todayCard = h('section', { class: 'card today-card' },
+      h('p', { class: 'eyebrow today-label' }, icon('dumbbell'), 'Training today?'),
+      h('h2', {}, 'Pick a workout'),
+      h('p', { class: 'today-meta' }, pr.title),
+      sessionLine,
+      h('div', { class: 'stack pick-workout' }, (pr.templates || []).map((t, i) => t && h('button', { class: 'btn block', onclick: () => startOngoing(pr, i) }, `${letter(i)} · ${t.title}`))));
   } else if (workouts.length) {
     const catchUp = missedThisWeek[0];
     todayCard = h('section', { class: 'card today-card rest' },
@@ -2349,8 +2411,8 @@ async function renderClientHome(body) {
   const offerCard = offered ? h('section', { class: 'card program-offer' },
     h('p', { class: 'eyebrow' }, `New program from ${TRAINER_NAME}`),
     h('h2', {}, offered.title),
-    h('p', { class: 'muted small' }, `${plural(offered.weeks, 'week')} · ${plural(offered.days_per_week, 'workout')} a week`),
-    h('button', { class: 'btn primary block', onclick: () => { state.activeProgram = offered.id; renderClientApp(); } }, 'See it and pick your days →')) : null;
+    h('p', { class: 'muted small' }, offerLine(offered)),
+    h('button', { class: 'btn primary block', onclick: () => { state.activeProgram = offered.id; renderClientApp(); } }, offered.ongoing ? 'See it and start →' : 'See it and pick your days →')) : null;
 
   // ---- From the trainer: one line per post; tap to read ----
   const read = readNotices();
@@ -3946,12 +4008,12 @@ function programCard(c, pr, refresh) {
   const n = pr.days_per_week;
   const who = firstName(c.full_name);
   const ready = templatesDone(pr);
-  const locked = pr.status === 'scheduled' || pr.status === 'past';
+  const locked = (pr.status === 'scheduled' && !pr.ongoing) || pr.status === 'past';
   const status = {
     draft: `Draft · not visible to ${who}`,
-    offered: `Sent · waiting for ${who} to pick days`,
+    offered: pr.ongoing ? `Sent · waiting for ${who} to start it` : `Sent · waiting for ${who} to pick days`,
     past: `Finished · ${who} sees it under Past programs`,
-    scheduled: pr.flexible ? `Started ${pr.start_date ? shortDay(pr.start_date) : ''} · no set days` : `On the calendar · ${daysText(pr.training_days)} from ${pr.start_date ? shortDay(pr.start_date) : ''}`,
+    scheduled: pr.ongoing ? `Ongoing · started ${pr.start_date ? shortDay(pr.start_date) : ''}` : pr.flexible ? `Started ${pr.start_date ? shortDay(pr.start_date) : ''} · no set days` : `On the calendar · ${daysText(pr.training_days)} from ${pr.start_date ? shortDay(pr.start_date) : ''}`,
   }[pr.status];
   const editTemplate = (i) => {
     const t = pr.templates?.[i];
@@ -3981,13 +4043,29 @@ function programCard(c, pr, refresh) {
   const actions = [
     pr.status === 'past' ? null : ['Edit details', () => openProgramDialog(c, pr, refresh)],
     pr.status === 'draft' && ready && c.email ? [`Send to ${who}`, async () => {
-      if (!confirm(`Send "${pr.title}" to ${who}? They'll be asked to pick their training days.`)) return;
+      if (!confirm(pr.ongoing ? `Send "${pr.title}" to ${who}? They can start it straight away, no days to pick.` : `Send "${pr.title}" to ${who}? They'll be asked to pick their training days.`)) return;
       const { error } = await sb.from('programs').update({ status: 'offered' }).eq('id', pr.id);
       if (error) return toast(error.message, true);
       toast(`Sent. ${who} will see it on their Home page.`);
       refresh();
     }, 'primary small'] : null,
-    (pr.status === 'draft' || pr.status === 'offered') && ready ? ['Choose days for them', () => openScheduleDialog(c, pr, refresh)] : null,
+    (pr.status === 'draft' || pr.status === 'offered') && ready && !pr.ongoing ? ['Choose days for them', () => openScheduleDialog(c, pr, refresh)] : null,
+    (pr.status === 'draft' || pr.status === 'offered') && ready && pr.ongoing ? ['Start it for them', async () => {
+      if (!confirm(`Start "${pr.title}" for ${who} now? Any other ongoing program of theirs moves to Past programs.`)) return;
+      const { error } = await sb.rpc('start_program_ongoing', { p_program_id: pr.id });
+      if (error) return toast(error.message, true);
+      toast(`${pr.title} is running. ${who} picks a workout each time they train.`);
+      refresh();
+    }] : null,
+    pr.status === 'scheduled' && pr.ongoing ? ['End program', async () => {
+      if (!confirm(`End "${pr.title}"? It moves to ${who}'s Past programs. Everything they've logged stays in their history.`)) return;
+      const { error: wErr } = await sb.from('workouts').delete().eq('program_id', pr.id).is('completed_at', null);
+      if (wErr) return toast(wErr.message, true);
+      const { error } = await sb.from('programs').update({ status: 'past', ended_on: today() }).eq('id', pr.id);
+      if (error) return toast(error.message, true);
+      toast('Program ended');
+      refresh();
+    }] : null,
     ['Delete', async () => {
       if (!confirm(`Delete "${pr.title}"? Its upcoming workouts that haven't been done are deleted too. Finished ones stay in their history.`)) return;
       const { error: wErr } = await sb.from('workouts').delete().eq('program_id', pr.id).is('completed_at', null);
@@ -4002,15 +4080,18 @@ function programCard(c, pr, refresh) {
     h('p', { class: 'eyebrow' }, status),
     h('h4', {}, pr.title),
     h('p', { class: 'muted small' }, pr.status === 'past'
-      ? [pr.start_date ? rangeText(pr.start_date, addDays(pr.start_date, pr.weeks * 7 - 1)) : null, `${pr.weeks} week${pr.weeks === 1 ? '' : 's'}`, `${n} workout${n === 1 ? '' : 's'} a week`].filter(Boolean).join(' · ')
-      : `${pr.weeks} week${pr.weeks === 1 ? '' : 's'} · ${n} workout${n === 1 ? '' : 's'} a week · the same workouts each week`),
+      ? [pr.start_date ? rangeText(pr.start_date, programEnd(pr)) : null, programWeeksText(pr), pr.ongoing ? 'ongoing' : `${n} workout${n === 1 ? '' : 's'} a week`].filter(Boolean).join(' · ')
+      : pr.ongoing ? `Ongoing · ${n} workout${n === 1 ? '' : 's'} to pick from, as often as they like`
+        : `${pr.weeks} week${pr.weeks === 1 ? '' : 's'} · ${n} workout${n === 1 ? '' : 's'} a week · the same workouts each week`),
     pr.notes ? h('p', { class: 'notice-body' }, pr.notes) : null,
     slots,
     pr.status === 'past' ? null
+    : pr.status === 'scheduled' && pr.ongoing
+      ? h('p', { class: 'muted small' }, `Edit a workout and the change shows the next time ${who} starts it.`)
     : pr.status === 'scheduled'
       ? h('p', { class: 'muted small' }, `To change weights for a particular week, edit that week's workouts below (they're labelled Week 1, Week 2…).`)
       : !ready ? h('p', { class: 'muted small' }, `Write all ${n} workouts, then send it to ${who}.`)
-        : !c.email && pr.status === 'draft' ? h('p', { class: 'muted small' }, `${who} has no account yet: add their email to send it, or choose days for them.`) : null,
+        : !c.email && pr.status === 'draft' ? h('p', { class: 'muted small' }, pr.ongoing ? `${who} has no account yet: add their email to send it, or start it for them.` : `${who} has no account yet: add their email to send it, or choose days for them.`) : null,
     h('div', { class: 'row-end actions' }, actions.map(([label, fn, cls]) => h('button', { class: `btn ${cls || 'ghost small'}`, onclick: fn }, label))));
 }
 
@@ -4018,8 +4099,8 @@ function openProgramDialog(c, pr, refresh) {
   const scheduled = pr?.status === 'scheduled';
   const title = h('input', { required: true, maxlength: '120', value: pr?.title || '', placeholder: 'e.g. Strength block 1' });
   const notes = h('textarea', { rows: '3', maxlength: '2000', value: pr?.notes || '', placeholder: 'e.g. Build a strength base before your 10k: steady loads, perfect technique, 3 sessions a week.' });
-  const weeks = h('select', { disabled: scheduled || null }, Array.from({ length: 16 }, (_, i) => i + 1)
-    .map((w) => h('option', { value: String(w), selected: (pr?.weeks ?? 4) === w || null }, `${w} week${w === 1 ? '' : 's'}`)));
+  const weeks = h('select', { disabled: scheduled || null }, [h('option', { value: 'ongoing', selected: pr?.ongoing || null }, 'Ongoing (no end date)')].concat(Array.from({ length: 16 }, (_, i) => i + 1)
+    .map((w) => h('option', { value: String(w), selected: (!pr?.ongoing && (pr?.weeks ?? 4) === w) || null }, `${w} week${w === 1 ? '' : 's'}`))));
   const perWeek = h('select', { disabled: scheduled || null }, [1, 2, 3, 4, 5, 6, 7]
     .map((d) => h('option', { value: String(d), selected: (pr?.days_per_week ?? 3) === d || null }, `${d} workout${d === 1 ? '' : 's'} a week`)));
   openDialog({
@@ -4028,15 +4109,16 @@ function openProgramDialog(c, pr, refresh) {
     fields: [
       field('Name', title),
       field('Aim of the program / note for the client (optional)', notes, 'Shown in a box at the top of their Program tab.'),
-      h('div', { class: 'two-col' }, field('Length', weeks), field('Workouts per week', perWeek)),
+      h('div', { class: 'two-col' }, field('Length', weeks), field('Workouts per week', perWeek, 'For ongoing: how many workouts they pick from.')),
       scheduled
-        ? h('p', { class: 'muted small' }, 'This program is already on the calendar, so its length can no longer change.')
-        : h('p', { class: 'muted small' }, 'Next you write one workout for each training day. The client does the same workouts every week; you can change the weights for any week later.'),
+        ? h('p', { class: 'muted small' }, 'This program has started, so its length can no longer change.')
+        : h('p', { class: 'muted small' }, 'Next you write one workout for each training day. With set weeks, the client does the same workouts every week. Ongoing has no end: they pick any of the workouts each time they train, until you end it or give them a new program.'),
     ],
     onSubmit: async () => {
       const row = { title: title.value.trim(), notes: notes.value.trim() };
       if (!scheduled) {
-        row.weeks = Number(weeks.value);
+        row.ongoing = weeks.value === 'ongoing';
+        row.weeks = row.ongoing ? (pr?.weeks || 4) : Number(weeks.value);
         row.days_per_week = Number(perWeek.value);
         if (pr) row.templates = (pr.templates || []).slice(0, row.days_per_week);
       }
@@ -4102,7 +4184,7 @@ async function renderProgramPage() {
     t.notes ? workoutNotes(t.notes) : null,
     exerciseLines(t, 8))));
   if (pr.status === 'past') {
-    const end = pr.start_date ? addDays(pr.start_date, pr.weeks * 7 - 1) : null;
+    const end = programEnd(pr);
     mountClient(header(), h('main', { class: 'client-main program-page' },
       h('button', { class: 'btn ghost small back-link', onclick: leave }, '← Back'),
       h('p', { class: 'eyebrow' }, 'Past program'),
@@ -4110,11 +4192,39 @@ async function renderProgramPage() {
       pr.start_date ? h('p', { class: 'muted' }, rangeText(pr.start_date, end)) : null,
       aimBox(pr),
       h('div', { class: 'program-facts' },
-        h('div', {}, h('b', {}, String(pr.weeks)), h('span', {}, `week${pr.weeks === 1 ? '' : 's'}`)),
-        h('div', {}, h('b', {}, String(n)), h('span', {}, 'a week')),
-        h('div', {}, h('b', {}, String(total)), h('span', {}, 'workouts'))),
+        h('div', {}, h('b', {}, programWeeksText(pr).split(' ')[0]), h('span', {}, programWeeksText(pr).split(' ')[1])),
+        pr.ongoing ? h('div', {}, h('b', {}, String(n)), h('span', {}, 'workouts')) : h('div', {}, h('b', {}, String(n)), h('span', {}, 'a week')),
+        pr.ongoing ? null : h('div', {}, h('b', {}, String(total)), h('span', {}, 'workouts'))),
       h('h3', {}, 'The workouts'),
       workoutsList()));
+    return;
+  }
+  if (pr.ongoing) {
+    const go = h('button', { class: 'btn primary block', onclick: async () => {
+      go.disabled = true;
+      const { error } = await sb.rpc('start_program_ongoing', { p_program_id: pr.id });
+      if (error) { go.disabled = false; return toast(error.message, true); }
+      toast(`${pr.title} is ready. Pick a workout whenever you train.`);
+      state.activeProgram = null;
+      state.tab = 'program';
+      renderClientApp();
+    } }, 'Start my program');
+    mountClient(header(), h('main', { class: 'client-main program-page' },
+      h('button', { class: 'btn ghost small back-link', onclick: leave }, '← Back'),
+      h('p', { class: 'eyebrow' }, `New program from ${TRAINER_NAME}`),
+      h('h1', {}, pr.title),
+      aimBox(pr),
+      h('div', { class: 'program-facts' },
+        h('div', {}, h('b', {}, String(n)), h('span', {}, `workout${n === 1 ? '' : 's'}`)),
+        h('div', {}, h('b', {}, 'Any'), h('span', {}, 'days')),
+        h('div', {}, h('b', {}, 'No'), h('span', {}, 'end date'))),
+      h('h3', {}, 'The workouts'),
+      h('p', { class: 'muted small' }, 'Do them in any order, as often as suits you. Each time you train, pick one and it goes on your calendar that day.'),
+      workoutsList(),
+      h('section', { class: 'card pick-days' },
+        h('h2', {}, 'Ready?'),
+        h('p', { class: 'muted small' }, 'No days to pick. Start it now and your workouts are on your Program tab whenever you want them.'),
+        go)));
     return;
   }
   let action;
@@ -4188,6 +4298,7 @@ async function moveWorkout(w, key, onDone) {
 
 // Tapping + on a calendar day: put a "to plan" workout on it, or add their own.
 function openPlanDialog(key, planList, onDone) {
+  const ongoing = (state.myPrograms || []).find((p) => p.status === 'scheduled' && p.ongoing);
   const label = dateOf(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const pick = async (w) => {
     const { error } = await sb.rpc('move_workout', { p_workout_id: w.id, p_date: key });
@@ -4199,7 +4310,15 @@ function openPlanDialog(key, planList, onDone) {
   const weeks = [...new Set(planList.map((w) => w.program_week))];
   const dlg = h('dialog', { class: 'dialog', 'aria-labelledby': 'plan-title' },
     h('h2', { id: 'plan-title' }, label),
-    planList.length
+    ongoing
+      ? [h('p', { class: 'muted small' }, 'Which workout do you want to do this day?'),
+        h('div', { class: 'stack' }, (ongoing.templates || []).map((t, i) => t && h('button', { type: 'button', class: 'plan-pick', onclick: async () => {
+          const id = await startOngoing(ongoing, i, key);
+          if (!id) return;
+          dlg.close();
+          if (key !== today()) { toast(`${t.title} planned for ${shortDay(key)}.`); onDone(); }
+        } }, h('b', {}, `${letter(i)} · ${t.title}`), h('span', { class: 'muted small' }, `${(t.exercises || []).length} exercises`))))]
+      : planList.length
       ? [h('p', { class: 'muted small' }, 'Which workout do you want to do this day?'),
         ...weeks.map((wk) => h('div', { class: 'plan-week' },
           wk ? h('p', { class: 'eyebrow' }, `Week ${wk}`) : null,
@@ -4746,7 +4865,7 @@ function shareNewWins(workouts, stats) {
     postWin(state.me.id, 'milestone', `workouts:${milestone}`, `has done ${milestone} workouts with ${TRAINER_NAME}`);
   }
   for (const p of state.myPrograms || []) {
-    if (p.status !== 'scheduled') continue;
+    if (p.status !== 'scheduled' || p.ongoing) continue;
     const ws = workouts.filter((w) => w.program_id === p.id);
     if (!ws.length || !ws.every((w) => w.completed_at)) continue;
     if (ws.map(doneDay).sort().at(-1) < since) continue;
