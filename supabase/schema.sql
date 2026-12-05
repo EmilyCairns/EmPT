@@ -403,6 +403,9 @@ begin
   if pr.status = 'past' then
     raise exception 'This program is finished';
   end if;
+  if pr.ongoing then
+    raise exception 'This program is ongoing: start it with start_program_ongoing()';
+  end if;
   select array_agg(x order by x) into days from (select distinct unnest(p_days) as x) s where x between 1 and 7;
   if coalesce(array_length(days, 1), 0) <> pr.days_per_week then
     raise exception 'Pick exactly % days', pr.days_per_week;
@@ -427,6 +430,7 @@ begin
     d := d + 1;
   end loop;
 
+  perform public.end_ongoing_programs(pr.client_id, pr.id);
   update public.programs set status = 'scheduled', training_days = days, start_date = p_start where id = pr.id;
   return total;
 end;
@@ -465,6 +469,9 @@ begin
   if pr.status = 'past' then
     raise exception 'This program is finished';
   end if;
+  if pr.ongoing then
+    raise exception 'This program is ongoing: start it with start_program_ongoing()';
+  end if;
   if jsonb_array_length(pr.templates) <> pr.days_per_week then
     raise exception 'This program isn''t finished yet';
   end if;
@@ -476,12 +483,108 @@ begin
             coalesce(t -> 'exercises', '[]'::jsonb), false, pr.id, i / pr.days_per_week + 1);
     i := i + 1;
   end loop;
+  perform public.end_ongoing_programs(pr.client_id, pr.id);
   update public.programs set status = 'scheduled', flexible = true, training_days = null, start_date = current_date where id = pr.id;
   return total;
 end;
 $$;
 revoke execute on function public.start_program_flexible(uuid) from public, anon;
 grant execute on function public.start_program_flexible(uuid) to authenticated;
+
+-- Ongoing programs: no set length. The client starts any of its workouts
+-- whenever they train (start_ongoing_workout), and it's logged on that day.
+-- It runs until the trainer ends it or the client starts another program,
+-- then it becomes 'past' with ended_on set.
+alter table public.programs add column if not exists ongoing boolean not null default false;
+alter table public.programs add column if not exists ended_on date;
+-- Which of the program's workouts (0 = A, 1 = B…) a workout came from.
+alter table public.workouts add column if not exists program_day int;
+
+-- Moves a client's running ongoing program(s) to Past programs.
+create or replace function public.end_ongoing_programs(p_client_id uuid, p_except uuid default null)
+returns void
+language sql security definer set search_path = ''
+as $$
+  update public.programs set status = 'past', ended_on = current_date
+  where client_id = p_client_id and ongoing and status = 'scheduled' and id is distinct from p_except;
+$$;
+revoke execute on function public.end_ongoing_programs(uuid, uuid) from public, anon, authenticated;
+
+create or replace function public.start_program_ongoing(p_program_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  pr public.programs;
+  by_trainer boolean := public.is_trainer();
+begin
+  select * into pr from public.programs where id = p_program_id for update;
+  if not found or (not by_trainer and (pr.client_id is distinct from public.my_client_id() or pr.status <> 'offered')) then
+    raise exception 'Program not found';
+  end if;
+  if not pr.ongoing then
+    raise exception 'This program has set weeks: pick days for it instead';
+  end if;
+  if pr.status not in ('draft', 'offered') then
+    raise exception 'This program is already started';
+  end if;
+  if jsonb_array_length(pr.templates) <> pr.days_per_week then
+    raise exception 'This program isn''t finished yet';
+  end if;
+  perform public.end_ongoing_programs(pr.client_id, pr.id);
+  update public.programs set status = 'scheduled', training_days = null, start_date = current_date, ended_on = null where id = pr.id;
+end;
+$$;
+revoke execute on function public.start_program_ongoing(uuid) from public, anon;
+grant execute on function public.start_program_ongoing(uuid) to authenticated;
+
+-- Starts (or plans) one workout of a running ongoing program on a day
+-- (today by default). Returns the workout's id. Re-uses an unfinished copy
+-- of the same workout on that day, and clears unfinished copies from
+-- earlier days that have nothing logged, so nothing shows as missed.
+create or replace function public.start_ongoing_workout(p_program_id uuid, p_day int, p_date date default null)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  pr public.programs;
+  by_trainer boolean := public.is_trainer();
+  d date := coalesce(p_date, current_date);
+  t jsonb;
+  wid uuid;
+begin
+  select * into pr from public.programs where id = p_program_id;
+  if not found or (not by_trainer and pr.client_id is distinct from public.my_client_id()) then
+    raise exception 'Program not found';
+  end if;
+  if not pr.ongoing or pr.status <> 'scheduled' then
+    raise exception 'This program isn''t running';
+  end if;
+  if p_day is null or p_day < 0 or p_day >= jsonb_array_length(pr.templates) then
+    raise exception 'Workout not found';
+  end if;
+  if not by_trainer and (d < current_date - 1 or d > current_date + 56) then
+    raise exception 'Choose a day from today up to 8 weeks ahead';
+  end if;
+  delete from public.workouts w
+  where w.program_id = pr.id and w.completed_at is null and w.workout_date < current_date - 1
+    and not exists (select 1 from public.set_logs s where s.workout_id = w.id);
+  select id into wid from public.workouts
+  where program_id = pr.id and program_day = p_day and workout_date = d and completed_at is null
+  limit 1;
+  if wid is not null then
+    return wid;
+  end if;
+  t := pr.templates -> p_day;
+  insert into public.workouts (client_id, title, workout_date, planned_date, notes, exercises, is_draft, program_id, program_day)
+  values (pr.client_id, coalesce(nullif(t ->> 'title', ''), 'Workout'), d, d, coalesce(t ->> 'notes', ''),
+          coalesce(t -> 'exercises', '[]'::jsonb), false, pr.id, p_day)
+  returning id into wid;
+  return wid;
+end;
+$$;
+revoke execute on function public.start_ongoing_workout(uuid, int, date) from public, anon;
+grant execute on function public.start_ongoing_workout(uuid, int, date) to authenticated;
 
 -- Moves a workout to another day. Clients can move their own published,
 -- unfinished workouts up to 14 days either side of the day first planned,
