@@ -538,6 +538,19 @@ $$;
 revoke execute on function public.start_program_ongoing(uuid) from public, anon;
 grant execute on function public.start_program_ongoing(uuid) to authenticated;
 
+-- Last opened: when each client last opened the app (the trainer sees it on
+-- the client's page). The app calls mark_seen() when a client opens it.
+alter table public.clients add column if not exists last_seen_at timestamptz;
+
+create or replace function public.mark_seen()
+returns void
+language sql security definer set search_path = ''
+as $$
+  update public.clients set last_seen_at = now() where id = public.my_client_id();
+$$;
+revoke execute on function public.mark_seen() from public, anon;
+grant execute on function public.mark_seen() to authenticated;
+
 -- Starts (or plans) one workout of a running ongoing program on a day
 -- (today by default). Returns the workout's id. Re-uses an unfinished copy
 -- of the same workout on that day, and clears unfinished copies from
