@@ -2446,7 +2446,15 @@ async function renderClientHome(body) {
     })))) : null;
 
   // ---- Team wins: the latest couple, one line each ----
-  const winsBlock = state.community ? homeSection('Team wins', h('button', { class: 'btn ghost small', onclick: () => goTab('wins') }, 'See all'), 'trophy',
+  // Clients not sharing yet get an invite near the top until they tap "Not now".
+  const invite = state.community && !state.community.member && !remember('wins-invite-dismissed');
+  const winsBlock = invite ? homeSection('Team wins', null, 'trophy',
+    h('p', { class: 'wins-invite-text' }, `Cheer on ${TRAINER_NAME}'s other clients and let them cheer you on: personal bests, streaks and finished programs, first names only.`),
+    latestWins.length ? h('p', { class: 'muted small' }, `Latest: ${latestWins[0].kind === 'shoutout' ? `${TRAINER_NAME}: ${latestWins[0].title}` : `${latestWins[0].display_name || 'A teammate'} ${latestWins[0].title}`}`) : null,
+    h('div', { class: 'wins-invite-actions' },
+      h('button', { class: 'btn primary small', onclick: () => goTab('wins') }, 'See Team wins'),
+      h('button', { class: 'btn ghost small', onclick: () => { remember('wins-invite-dismissed', true); renderClientApp(); } }, 'Not now')))
+  : state.community ? homeSection('Team wins', h('button', { class: 'btn ghost small', onclick: () => goTab('wins') }, 'See all'), 'trophy',
     latestWins.length
       ? h('ul', { class: 'home-list' }, latestWins.map((w) => homeRow({
           title: w.kind === 'shoutout' ? `${TRAINER_NAME}: ${w.title}` : `${w.display_name || 'A teammate'} ${w.title}`,
@@ -2473,9 +2481,10 @@ async function renderClientHome(body) {
       offerCard,
       todayCard,
       weekStrip,
+      invite ? winsBlock : null,
       comingUp,
       noticesBlock,
-      winsBlock,
+      invite ? null : winsBlock,
       progressRow,
       h('p', { class: 'muted small home-foot' },
         state.health ? [h('button', { class: 'link', onclick: () => { state.editHealth = true; renderClientApp(); } }, 'Update my health details'), ' · '] : null,
