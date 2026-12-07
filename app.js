@@ -361,9 +361,19 @@ async function route(session) {
   if (!me) return renderNotLinked();
   state.me = me;
   state.tab = 'home';
+  markSeen();
   await Promise.all([loadLibrary(), loadNotices(), loadSessions(me.id), loadPrograms(me.id).then((p) => { state.myPrograms = p; }), loadCommunity(), loadMyHealth()]);
   renderClientApp();
 }
+
+// Tell the trainer when this client last opened the app (at most every 10 min).
+let lastMarked = 0;
+function markSeen() {
+  if (!state.me || Date.now() - lastMarked < 6e5) return;
+  lastMarked = Date.now();
+  sb.rpc('mark_seen').then(() => {}, () => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') markSeen(); });
 
 // ---------------------------------------------------------------------------
 // Trainer
@@ -569,7 +579,7 @@ function renderPanel() {
       }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, c.full_name),
-        h('p', { class: 'muted small' }, [c.email || 'No account yet', payLabel(c.id)].filter(Boolean).join(' · ')),
+        h('p', { class: 'muted small' }, [c.email || 'No account yet', seenText(c), payLabel(c.id)].filter(Boolean).join(' · ')),
         clientSummaryLine(c)),
       h('button', { class: 'btn ghost small', onclick: () => openClientDialog(c) }, 'Edit client')),
     hasAccount ? null : h('div', { class: 'callout' },
@@ -1235,8 +1245,17 @@ function clientAttention(c, s) {
 }
 
 // One short line under a client's name in the list.
+// "Last opened today 6:12 am" / "Hasn't opened the app yet" (null before the column exists).
+function seenText(c) {
+  if (!c.email || c.last_seen_at === undefined) return null;
+  if (!c.last_seen_at) return 'Hasn’t opened the app yet';
+  const w = feedWhen(c.last_seen_at);
+  return `Last opened ${/^(Today|Yesterday)/.test(w) ? w.charAt(0).toLowerCase() + w.slice(1) : w}`;
+}
+
 function clientStatus(c, s) {
   if (!c.email) return ['No account yet', payLabel(c.id)].filter(Boolean).join(' · ');
+  if (c.last_seen_at === null) return ['Hasn’t opened the app yet', payLabel(c.id)].filter(Boolean).join(' · ');
   if (!s) return [c.email, payLabel(c.id)].filter(Boolean).join(' · ');
   // "today"/"tomorrow" read better in lower case mid-sentence.
   const rel = (k) => { const t = dayShort(k); return t === 'Today' || t === 'Tomorrow' ? t.toLowerCase() : t; };
