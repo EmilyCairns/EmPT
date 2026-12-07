@@ -2446,15 +2446,7 @@ async function renderClientHome(body) {
     })))) : null;
 
   // ---- Team wins: the latest couple, one line each ----
-  // Clients not sharing yet get an invite near the top until they tap "Not now".
-  const invite = state.community && !state.community.member && !remember('wins-invite-dismissed');
-  const winsBlock = invite ? homeSection('Team wins', null, 'trophy',
-    h('p', { class: 'wins-invite-text' }, `Cheer on ${TRAINER_NAME}'s other clients and let them cheer you on: personal bests, streaks and finished programs, first names only.`),
-    latestWins.length ? h('p', { class: 'muted small' }, `Latest: ${latestWins[0].kind === 'shoutout' ? `${TRAINER_NAME}: ${latestWins[0].title}` : `${latestWins[0].display_name || 'A teammate'} ${latestWins[0].title}`}`) : null,
-    h('div', { class: 'wins-invite-actions' },
-      h('button', { class: 'btn primary small', onclick: () => goTab('wins') }, 'See Team wins'),
-      h('button', { class: 'btn ghost small', onclick: () => { remember('wins-invite-dismissed', true); renderClientApp(); } }, 'Not now')))
-  : state.community ? homeSection('Team wins', h('button', { class: 'btn ghost small', onclick: () => goTab('wins') }, 'See all'), 'trophy',
+  const winsBlock = state.community ? homeSection('Team wins', h('button', { class: 'btn ghost small', onclick: () => goTab('wins') }, 'See all'), 'trophy',
     latestWins.length
       ? h('ul', { class: 'home-list' }, latestWins.map((w) => homeRow({
           title: w.kind === 'shoutout' ? `${TRAINER_NAME}: ${w.title}` : `${w.display_name || 'A teammate'} ${w.title}`,
@@ -2481,15 +2473,15 @@ async function renderClientHome(body) {
       offerCard,
       todayCard,
       weekStrip,
-      invite ? winsBlock : null,
       comingUp,
       noticesBlock,
-      invite ? null : winsBlock,
+      winsBlock,
       progressRow,
       h('p', { class: 'muted small home-foot' },
         state.health ? [h('button', { class: 'link', onclick: () => { state.editHealth = true; renderClientApp(); } }, 'Update my health details'), ' · '] : null,
         h('a', { href: 'privacy.html' }, 'Privacy'))));
   if (thisWeek.hit) celebrateWeek(stats);
+  else askAboutWins();
   shareNewWins(workouts, stats);
 }
 
@@ -4829,7 +4821,8 @@ function openExerciseDialog(x) {
 }
 
 // ---------------------------------------------------------------------------
-// Team wins: a community feed of clients' wins, for clients who opt in
+// Team wins: a community feed of clients' wins. Clients are in by default
+// once they've been told (askAboutWins), and can opt out.
 // ---------------------------------------------------------------------------
 
 const REACTIONS = ['🙌', '🔥', '💪', '👏'];
@@ -4845,9 +4838,50 @@ async function loadCommunity() {
     state.community = null;
     return;
   }
+  // Who has answered the "You're in Team wins!" question (null = table not there yet).
+  const { data: ch, error: chErr } = await sb.from('community_choices').select('client_id,choice');
+  const choices = chErr ? null : ch;
   state.community = state.isTrainer
-    ? { members: new Set(data.map((r) => r.client_id)) }
-    : { member: data.some((r) => r.client_id === state.me.id) };
+    ? { members: new Set(data.map((r) => r.client_id)), saidNo: new Set((choices || []).filter((r) => r.choice === 'out').map((r) => r.client_id)) }
+    : { member: data.some((r) => r.client_id === state.me.id), asked: !choices || choices.some((r) => r.client_id === state.me.id) };
+}
+
+// Client: join or leave Team wins, and remember the answer so they aren't asked again.
+async function setWinsChoice(on) {
+  const q = sb.from('community_members');
+  const { error } = on ? await q.insert({ client_id: state.me.id }) : await q.delete().eq('client_id', state.me.id);
+  if (error && error.code !== '23505') { toast(error.message, true); return false; }
+  await sb.from('community_choices').upsert({ client_id: state.me.id, choice: on ? 'in' : 'out', decided_at: new Date().toISOString() });
+  state.community.member = on;
+  state.community.asked = true;
+  return true;
+}
+
+// Everyone is in Team wins by default, but nothing is shared until they've
+// seen this once. Closing it keeps them in; "Leave me out" opts them out.
+function askAboutWins() {
+  if (!state.community || state.community.member || state.community.asked) return;
+  state.community.asked = true;
+  let answer = true;
+  const dlg = h('dialog', { class: 'dialog wins-ask', 'aria-labelledby': 'wins-ask-title' },
+    h('p', { class: 'eyebrow' }, 'Team wins'),
+    h('h2', { id: 'wins-ask-title' }, 'You’re in Team wins!'),
+    h('p', {}, `${TRAINER_NAME}'s clients cheer each other on in Team wins on the Home page.`),
+    h('p', { class: 'small' }, h('b', {}, 'What’s shared: '), SHARED_LIST),
+    h('p', { class: 'small' }, h('b', {}, 'Never shared: '), 'your notes, check-ins, health form, body details, workouts or chats.'),
+    h('p', { class: 'muted small' }, 'Change your mind any time on the Team wins page.'),
+    h('form', { method: 'dialog', class: 'wins-ask-actions' },
+      h('button', { class: 'btn primary block' }, 'Sounds good'),
+      h('button', { class: 'btn ghost block', onclick: () => { answer = false; } }, 'Leave me out')));
+  dlg.addEventListener('close', async () => {
+    dlg.remove();
+    if (await setWinsChoice(answer)) {
+      toast(answer ? 'You’re in! Your next win will show up in Team wins.' : 'No problem. Your wins stay private.');
+      if (state.tab === 'home' && !state.activeWorkout && !state.activeProgram) renderClientApp();
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 // Newest wins first, each with its reactions.
@@ -4972,10 +5006,7 @@ async function renderClientWins(body) {
   if (!body.isConnected) return;
   const again = () => renderClientWins(body);
   const setSharing = async (on) => {
-    const q = sb.from('community_members');
-    const { error } = on ? await q.insert({ client_id: state.me.id }) : await q.delete().eq('client_id', state.me.id);
-    if (error && error.code !== '23505') return toast(error.message, true);
-    state.community.member = on;
+    if (!(await setWinsChoice(on))) return;
     toast(on ? "You're in! Your next win will show up here." : 'You’ve stopped sharing. Your wins are hidden from the feed.');
     again();
   };
@@ -5011,16 +5042,18 @@ async function renderCommunityPanel() {
   if (state.view !== 'community') return;
   renderClientList();
   const sharing = state.community ? [...state.community.members].map(clientName).sort() : [];
+  const saidNo = state.community ? [...state.community.saidNo].filter((id) => !state.community.members.has(id)).map(clientName).sort() : [];
   fill(ui.panel,
     h('div', { class: 'panel-head' },
       h('button', { class: 'btn ghost small back', onclick: () => { state.view = 'client'; renderClientList(); renderPanel(); } }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, 'Team wins'),
-        h('p', { class: 'muted small' }, 'Clients who choose to share see each other’s personal bests, Rexy milestones, finished programs and workout milestones, and can react. First names only.')),
+        h('p', { class: 'muted small' }, 'Clients are asked once in the app and are in unless they say no. They see each other’s personal bests, Rexy milestones, finished programs and workout milestones, and can react. First names only.')),
       h('button', { class: 'btn primary small', onclick: () => openShoutOut(refresh) }, '+ Shout-out')),
     h('p', { class: 'muted small' }, sharing.length
       ? `Sharing: ${sharing.join(', ')}`
-      : 'No clients are sharing yet. They can opt in from Team wins on their Home page.'),
+      : 'No clients are sharing yet. Each client is asked the next time they open the app.'),
+    saidNo.length ? h('p', { class: 'muted small' }, `Chose not to share: ${saidNo.join(', ')}`) : null,
     wins.length
       ? h('div', { class: 'stack' }, wins.map((w) => winCard(w)))
       : h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'No wins yet. Wins post automatically for clients who share, or post a shout-out.')));
