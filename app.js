@@ -405,7 +405,7 @@ const payLabel = (clientId) => {
 
 async function startTrainer() {
   await Promise.all([loadClients(), loadLibrary(), loadNotices(), loadSessions(), loadCommunity(), loadHealthSummary()]);
-  await loadOverview();
+  await Promise.all([loadOverview(), loadExerciseRequests()]);
   state.view = 'today';
   // Hear about new client messages anywhere in the app.
   state.inboxChannel = sb.channel(`inbox-${Date.now()}`)
@@ -466,7 +466,7 @@ function renderClientList() {
   const needing = state.overview ? state.clients.filter((c) => clientAttention(c, clientSummary(c)).length).length : 0;
   fill(ui.libNav,
     navItem('today', 'sun', 'Today', needing ? `${plural(needing, 'client')} need${needing === 1 ? 's' : ''} you` : 'All caught up', state.view === 'today'),
-    state.lifting ? navItem('library', 'dumbbell', 'Exercise library', plural(state.library.length, 'exercise')) : null,
+    state.lifting ? navItem('library', 'dumbbell', 'Exercise library', state.exRequests?.length ? `${plural(state.exRequests.length, 'new exercise')} to check` : plural(state.library.length, 'exercise')) : null,
     state.sessions ? navItem('calendar', 'calendar', 'Calendar', upcomingLabel(state.sessions)) : null,
     state.notices ? navItem('notices', 'megaphone', 'Notice board', plural(state.notices.length, 'post')) : null,
     state.community ? navItem('community', 'trophy', 'Team wins', `${state.community.members.size} sharing`) : null);
@@ -1978,16 +1978,24 @@ async function renderClientProgramTab(body) {
 }
 
 // Search the exercise library and pick one (shown on top of any open dialog).
-function openExercisePicker(onPick, { title = 'Add an exercise' } = {}) {
+function openExercisePicker(onPick, { title = 'Add an exercise', libraryOnly = false } = {}) {
   const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', autocomplete: 'off' });
   const list = h('div', { class: 'picker-list' });
   const draw = () => {
     const q = libKey(search.value);
     const items = state.library.filter((x) => libKey(x.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-    fill(list, items.length
-      ? items.map((x) => h('button', { type: 'button', class: 'picker-item', onclick: () => { dlg.close(); onPick(x); } },
-          exerciseIcon(x, 'ex-icon') || h('span', { class: 'ex-icon' }), h('span', {}, x.name)))
-      : h('p', { class: 'muted small' }, `No exercise called "${search.value.trim()}" yet. Pick the closest one, or message ${TRAINER_NAME} to add it.`));
+    // Not in the library: they can add it by name and log it straight away;
+    // the trainer then adds it to the library (or matches it to one there).
+    const typed = search.value.trim().replace(/\s+/g, ' ').slice(0, 100);
+    const addNew = !libraryOnly && typed && !items.some((x) => libKey(x.name) === libKey(typed))
+      ? h('div', { class: 'picker-new' },
+          h('button', { type: 'button', class: 'btn small', onclick: () => { dlg.close(); onPick({ id: '', name: typed }); } }, `+ Add “${typed}”`),
+          h('p', { class: 'muted small' }, items.length
+            ? `Not the one? Add it as a new exercise. ${TRAINER_NAME} will check it and add it to the library.`
+            : `It’s not in the library yet. Add it and log it as usual; ${TRAINER_NAME} will check it and add it to the library.`))
+      : null;
+    fill(list, items.map((x) => h('button', { type: 'button', class: 'picker-item', onclick: () => { dlg.close(); onPick(x); } },
+      exerciseIcon(x, 'ex-icon') || h('span', { class: 'ex-icon' }), h('span', {}, x.name))), addNew);
   };
   search.addEventListener('input', draw);
   const dlg = h('dialog', { class: 'dialog picker', 'aria-labelledby': 'picker-title' },
@@ -4758,20 +4766,87 @@ function renderLibraryPanel() {
         h('h2', {}, 'Exercise library'),
         h('p', { class: 'muted small' }, 'Add a demo video link and coaching cues. Clients see them under "How to" on each exercise.')),
       h('button', { class: 'btn primary small', onclick: () => openExerciseDialog() }, '+ Add exercise')),
+    exerciseRequestsBlock(),
     search,
     list);
   draw();
 }
 
-function openExerciseDialog(x) {
-  const name = h('input', { required: true, maxlength: '100', value: x?.name || '', placeholder: 'e.g. Romanian deadlift' });
+// Exercises clients added to their own workouts that aren't in the library
+// yet (name only). Grouped by name, newest first. Ignored ones are hidden on
+// this device.
+async function loadExerciseRequests() {
+  const { data, error } = await sb.from('workouts').select('id,client_id,exercises,workout_date,created_at').eq('added_by', 'client');
+  if (error) { state.exRequests = []; return; }
+  const ignored = new Set(remember('ignored-exercise-requests') || []);
+  const byKey = new Map();
+  for (const w of data) {
+    for (const e of Array.isArray(w.exercises) ? w.exercises : []) {
+      if (!e?.name || e.exercise_id || e.group === 'W' || findLib(e) || ignored.has(libKey(e.name))) continue;
+      const key = libKey(e.name);
+      const r = byKey.get(key) || { key, name: e.name.trim(), clients: new Set(), workouts: new Set(), last: '' };
+      r.clients.add(w.client_id);
+      r.workouts.add(w.id);
+      const day = w.workout_date || w.created_at.slice(0, 10);
+      if (day > r.last) r.last = day;
+      byKey.set(key, r);
+    }
+  }
+  state.exRequests = [...byKey.values()].sort((a, b) => b.last.localeCompare(a.last));
+}
+
+// Points a client-added exercise at a library one: renames it in those
+// workouts and links their logged sets, so Last and lift history line up.
+async function linkExerciseRequest(r, lib) {
+  const ids = [...r.workouts];
+  const { data, error } = await sb.from('workouts').select('id,exercises').in('id', ids);
+  if (error) return toast(error.message, true);
+  for (const w of data) {
+    const list = w.exercises.map((e) => (!e.exercise_id && libKey(e.name) === r.key ? { ...e, name: lib.name, exercise_id: lib.id } : e));
+    const { error: upError } = await sb.from('workouts').update({ exercises: list }).eq('id', w.id);
+    if (upError) return toast(upError.message, true);
+  }
+  const { error: logError } = await sb.rpc('link_exercise_logs', { p_workout_ids: ids, p_old_name: r.name, p_exercise_id: lib.id });
+  if (logError) return toast(logError.message, true);
+  await loadExerciseRequests();
+  renderClientList();
+  renderPanel();
+  toast(libKey(lib.name) === r.key ? `${lib.name} is in the library.` : `“${r.name}” is now ${lib.name}.`);
+}
+
+function exerciseRequestsBlock() {
+  const reqs = state.exRequests || [];
+  if (!reqs.length) return null;
+  return h('section', { class: 'card ex-requests' },
+    h('p', { class: 'eyebrow' }, `Added by clients (${reqs.length})`),
+    h('p', { class: 'muted small' }, 'Exercises clients added to their own workouts that aren’t in your library. Add them, or match them to one you have; what they logged moves across.'),
+    h('ul', { class: 'ex-request-list' }, reqs.map((r) => h('li', {},
+      h('div', {},
+        h('b', {}, r.name),
+        h('p', { class: 'muted small' }, `${[...r.clients].map((id) => firstName(clientName(id))).sort().join(', ')} · ${dayShort(r.last)}`)),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn primary small', onclick: () => openExerciseDialog(null, { name: r.name, onAdded: (lib) => linkExerciseRequest(r, lib) }) }, 'Add to library'),
+        h('button', { class: 'btn small', onclick: () => openExercisePicker((lib) => { if (lib.id) linkExerciseRequest(r, lib); }, { title: `Same as… (${r.name})`, libraryOnly: true }) }, 'Same as…'),
+        h('button', {
+          class: 'btn ghost small',
+          onclick: () => {
+            remember('ignored-exercise-requests', [...(remember('ignored-exercise-requests') || []), r.key]);
+            state.exRequests = reqs.filter((x) => x !== r);
+            renderClientList();
+            renderPanel();
+          },
+        }, 'Ignore'))))));
+}
+
+function openExerciseDialog(x, { name: startName = '', onAdded = null } = {}) {
+  const name = h('input', { required: true, maxlength: '100', value: x?.name || startName, placeholder: 'e.g. Romanian deadlift' });
   const video = h('input', { type: 'url', value: x?.video_url || '', placeholder: 'https://youtube.com/…' });
   const cues = h('textarea', { rows: '4', value: x?.cues || '', placeholder: 'e.g. Soft knees. Push hips back. Bar stays close to the legs.' });
-  const barbell = h('input', { type: 'checkbox', checked: (x ? isBarbell(x) : false) || null });
+  const barbell = h('input', { type: 'checkbox', checked: (x ? isBarbell(x) : guessBarbell(startName)) || null });
   // Until the user changes it, a new exercise's tick follows its name.
   let barbellTouched = !!x;
   barbell.addEventListener('change', () => { barbellTouched = true; });
-  const weighted = h('input', { type: 'checkbox', checked: (x ? usesWeight({ ...x, load: '', pct: '' }) : true) || null });
+  const weighted = h('input', { type: 'checkbox', checked: (x ? usesWeight({ ...x, load: '', pct: '' }) : !startName || guessUsesWeight(startName)) || null });
   let weightedTouched = !!x;
   weighted.addEventListener('change', () => { weightedTouched = true; });
   name.addEventListener('input', () => { if (!weightedTouched) weighted.checked = guessUsesWeight(name.value); });
@@ -4808,11 +4883,12 @@ function openExerciseDialog(x) {
       // Only send is_barbell once the database has that column.
       if (state.library.some((e) => 'is_barbell' in e)) row.is_barbell = barbell.checked;
       if (state.library.some((e) => 'uses_weight' in e)) row.uses_weight = weighted.checked;
-      const { error } = x
-        ? await sb.from('exercises').update(row).eq('id', x.id)
-        : await sb.from('exercises').insert(row);
+      const { data: saved, error } = x
+        ? await sb.from('exercises').update(row).eq('id', x.id).select().single()
+        : await sb.from('exercises').insert(row).select().single();
       if (error) return error.code === '23505' ? 'That exercise is already in your library.' : error.message;
       await loadLibrary();
+      if (onAdded) return void onAdded(saved);
       renderClientList();
       renderPanel();
       toast(x ? 'Exercise updated' : `${row.name} added to the library`);
