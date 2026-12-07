@@ -1028,6 +1028,32 @@ grant select, insert, delete on public.community_members, public.wins, public.wi
 grant select, insert, update, delete on public.client_health to authenticated;
 revoke execute on function public.shares_wins(uuid) from public, anon;
 grant execute on function public.shares_wins(uuid) to authenticated;
+
+-- Team wins choice: every client is asked once, in the app ("You're in Team
+-- wins!" with Sounds good / Leave me out). Nothing of theirs is shared until
+-- they have seen that and are in community_members. 'out' means they said no,
+-- so they aren't asked again (they can still join from Team wins).
+create table if not exists public.community_choices (
+  client_id  uuid primary key references public.clients (id) on delete cascade,
+  choice     text not null check (choice in ('in', 'out')),
+  decided_at timestamptz not null default now()
+);
+alter table public.community_choices enable row level security;
+drop policy if exists "community_choices: read own or trainer" on public.community_choices;
+create policy "community_choices: read own or trainer" on public.community_choices
+  for select to authenticated
+  using (public.is_trainer() or client_id = public.my_client_id());
+drop policy if exists "community_choices: own insert" on public.community_choices;
+create policy "community_choices: own insert" on public.community_choices
+  for insert to authenticated
+  with check (client_id = public.my_client_id());
+drop policy if exists "community_choices: own update" on public.community_choices;
+create policy "community_choices: own update" on public.community_choices
+  for update to authenticated
+  using (client_id = public.my_client_id())
+  with check (client_id = public.my_client_id());
+revoke all on public.community_choices from anon, authenticated;
+grant select, insert, update on public.community_choices to authenticated;
 revoke execute on function public.set_win_name() from public, anon, authenticated;
 grant select, insert on public.messages to authenticated;
 
