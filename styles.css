@@ -1691,6 +1691,14 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .picker-list { flex: 1; min-height: 0; margin-top: var(--space-3); overflow-y: auto; }
 .picker-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2) var(--space-1); border: 0; border-bottom: var(--border-width) solid var(--color-border); background: none; color: var(--color-text); font: inherit; font-weight: var(--weight-semibold); text-align: left; cursor: pointer; }
 .picker-item:hover { background: var(--color-surface-raised); }
+.picker-new { padding: var(--space-3) var(--space-1); }
+.picker-new p { margin: var(--space-2) 0 0; }
+.ex-requests { margin-bottom: var(--space-4); }
+.ex-requests > p { margin: 0 0 var(--space-2); }
+.ex-request-list { list-style: none; margin: 0; padding: 0; }
+.ex-request-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) 0; border-top: var(--border-width) solid var(--color-border); }
+.ex-request-list li p { margin: 0; }
+.ex-request-list .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .own-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .link-btn.danger-text { color: var(--color-danger); }
 

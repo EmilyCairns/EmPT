@@ -551,6 +551,29 @@ $$;
 revoke execute on function public.mark_seen() from public, anon;
 grant execute on function public.mark_seen() to authenticated;
 
+-- Exercises clients add themselves: a client can put an exercise that isn't
+-- in the library into their own workout (name only, no exercise_id) and log
+-- it. When the trainer adds it to the library (or says it's the same as one
+-- already there), this points those workouts' set_logs at that exercise.
+create or replace function public.link_exercise_logs(p_workout_ids uuid[], p_old_name text, p_exercise_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_trainer() then
+    raise exception 'Only the trainer can do this';
+  end if;
+  update public.set_logs l
+     set exercise_id = e.id, exercise_name = e.name
+    from public.exercises e
+   where e.id = p_exercise_id
+     and l.workout_id = any (p_workout_ids)
+     and lower(trim(l.exercise_name)) = lower(trim(p_old_name));
+end;
+$$;
+revoke execute on function public.link_exercise_logs(uuid[], text, uuid) from public, anon;
+grant execute on function public.link_exercise_logs(uuid[], text, uuid) to authenticated;
+
 -- Starts (or plans) one workout of a running ongoing program on a day
 -- (today by default). Returns the workout's id. Re-uses an unfinished copy
 -- of the same workout on that day, and clears unfinished copies from
