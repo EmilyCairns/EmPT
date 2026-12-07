@@ -28,9 +28,7 @@
       "names": [
         "Strict Press",
         "Dumbbell Standing Shoulder Press",
-        "Dumbbell Shoulder Press",
         "Kettlebell Bottoms Up Press",
-        "Dumbbell Arnold Press",
         "Dumbbell Thruster",
         "Barbell Overhead Press"
       ],
@@ -39,7 +37,8 @@
     {
       "slug": "barbell-row",
       "names": [
-        "Barbell Row"
+        "Barbell Row",
+        "Barbell Bent Over Row"
       ],
       "file": "barbell-row.svg"
     },
@@ -48,13 +47,13 @@
       "names": [
         "Walking Lunge",
         "Petersen Step Up",
-        "Dumbbell Step Up",
         "Dynamic Side Lunge Stretch",
         "Dumbbell Alternating Reverse Lunge",
         "Kettlebell Walking Lunges",
         "Alternating Dumbbell Step Up",
         "Bodyweight Split Squat",
-        "Barbell Split Squat"
+        "Barbell Split Squat",
+        "Dumbbell Walking Lunge"
       ],
       "file": "lunge.svg"
     },
@@ -84,8 +83,6 @@
       "slug": "farmer-carry",
       "names": [
         "Farmer Carry",
-        "Sled Push",
-        "Sled Pull",
         "Kettlebell Overhead Carry (single arm)"
       ],
       "file": "farmer-carry.svg"
@@ -95,8 +92,7 @@
       "names": [
         "Push-up",
         "Scapular Push Up",
-        "Push Up",
-        "Assisted Dip"
+        "Push Up"
       ],
       "file": "push-up.svg"
     },
@@ -106,7 +102,6 @@
         "Pull-up",
         "Marching Glute Bridge",
         "Machine Assisted Parallel Grip Pull Up",
-        "Hip Adduction Machine",
         "Smith machine hip thrust",
         "Bar Hang",
         "Scapular Pull Up",
@@ -114,11 +109,10 @@
         "Machine Seated Single Arm Neutral Grip Row",
         "Machine Seated Chest Fly",
         "Hip Thrust Machine",
-        "Machine Seated Leg Curl",
         "Smith Machine Calf Raise",
-        "Machine Seated Reverse Fly",
-        "Machine Lying Leg Curl",
-        "Machine Seated Calf Raise"
+        "Machine Seated Calf Raise",
+        "Pull Up",
+        "Chin Up"
       ],
       "file": "pull-up.svg"
     },
@@ -126,13 +120,11 @@
       "slug": "plank",
       "names": [
         "Plank",
-        "Dead Bug",
         "Copenhagen Plank",
         "Bodyweight Reverse Plank",
         "Dead Bug Heel Tap",
         "Reverse Plank March",
-        "Kettlebell Plank Drag Through",
-        "Bird Dog"
+        "Kettlebell Plank Drag Through"
       ],
       "file": "plank.svg"
     },
@@ -141,14 +133,11 @@
       "names": [
         "Sit-up",
         "Anchored Reverse Crunch",
-        "Half hollow hold",
         "GHD Russian Twist",
         "V Up",
         "Banded hollow lat pulldown",
         "Cable Kneeling Crunch",
-        "Captains chair knee raise",
         "Jack Knife",
-        "Hanging Knee Raise",
         "Sit Up"
       ],
       "file": "sit-up.svg"
@@ -178,8 +167,7 @@
       "slug": "row-erg",
       "names": [
         "Row (Erg)",
-        "Rower",
-        "Ski Erg"
+        "Rower"
       ],
       "file": "row-erg.svg"
     },
@@ -187,7 +175,7 @@
       "slug": "air-bike",
       "names": [
         "Air Bike",
-        "Cycling"
+        "Assault Bike"
       ],
       "file": "air-bike.svg"
     },
@@ -197,23 +185,23 @@
         "Run",
         "Kettlebell Bottoms Up Walking Hold",
         "Walking",
-        "Stairmaster",
-        "Running"
+        "Running",
+        "Treadmill Run"
       ],
       "file": "run.svg"
     },
     {
       "slug": "jump-rope",
       "names": [
-        "Double-unders"
+        "Double-unders",
+        "Jump Rope"
       ],
       "file": "jump-rope.svg"
     },
     {
       "slug": "wall-ball",
       "names": [
-        "Wall Ball",
-        "Oblique Ball Slam"
+        "Wall Ball"
       ],
       "file": "wall-ball.svg"
     },
@@ -221,36 +209,30 @@
       "slug": "stretch",
       "names": [
         "Mobility",
-        "90/90 Hip Switch",
         "Bootstrap stretch",
-        "World's Greatest Stretch",
         "Thread the Needle Glute Stretch",
         "Frog Rockbacks",
         "Straddle Stretch",
         "Alternating Floor Sweep",
         "Frog + Hip Internal Rotation Lift-Offs",
-        "Static Hip Flexor Stretch",
         "Pilates - Seated Forward Fold",
         "Dynamic Frog Stretch",
         "Single Leg Frog Stretch",
         "Static Pigeon Stretch",
-        "Side Lying Thoracic Rotation",
         "Doorway hamstring stretch",
         "Cable pull with rotation (lat stretch)",
         "Prone Chest Stretch",
         "Static Frog Stretch",
-        "Static Rear Foot Elevated Hip Flexor Stretch",
         "Prone DB external rotation",
         "Wall twist away stretch",
         "Thread the Needle Alternating Back Stretch",
         "Cross Leg Stretch",
-        "90/90 Stretch",
         "Forward Fold Stretch",
         "Supine Posterior Pelvic Tilt",
         "Single Leg Balance",
         "Dynamic Hip Opening Flow",
         "Glute Stretch",
-        "Rear Foot Elevated Hip Flexor Stretch"
+        "Stretching"
       ],
       "file": "stretch.svg"
     },
@@ -325,7 +307,8 @@
         "Cable Seated Row",
         "Cable Seated Close Grip Row",
         "Banded Row",
-        "Ring Row"
+        "Ring Row",
+        "Wide Grip Seated Cable Row"
       ],
       "file": "cable-seated-row.svg"
     },
@@ -361,8 +344,7 @@
       "slug": "db-lateral-raise",
       "names": [
         "Dumbbell Lateral Raise",
-        "Prone Y Raise",
-        "Face Pull"
+        "Prone Y Raise"
       ],
       "file": "db-lateral-raise.svg"
     },
@@ -409,12 +391,10 @@
         "Foam Rolling for ITB Release",
         "Foam roller hip hike",
         "Foam Roller Chest Opener Stretch",
-        "Foam Roller Quadricep",
         "Foam Roller Glute",
         "Foam Roller Slides for Rotator Cuff Strength",
         "Chest Stretch on Foam Roller",
-        "Foam Roller Lat",
-        "Foam Roller Thoracic Spine Extensions"
+        "Foam Roller Lat"
       ],
       "file": "foam-roll-itb.svg"
     },
@@ -430,8 +410,7 @@
       "names": [
         "High Side Plank with Abduction",
         "High Side Plank from Knees With Leg Lift",
-        "Side Plank with Abduction",
-        "Side Plank on Knee (Forearm)"
+        "Side Plank with Abduction"
       ],
       "file": "high-side-plank-abduction.svg"
     },
@@ -588,8 +567,7 @@
         "Single Leg Squat to Bench",
         "Body Weight Squat",
         "Chair squat",
-        "Wall Sit",
-        "Hack Squat"
+        "Wall Sit"
       ],
       "file": "mini-band-squat.svg"
     },
@@ -604,9 +582,7 @@
       "slug": "neutral-lat-pulldown",
       "names": [
         "Neutral Grip Lat Pulldown",
-        "Single Arm Neutral Grip Lat Pulldown",
-        "Wide Grip Lat Pulldown",
-        "Lat Pulldown"
+        "Single Arm Neutral Grip Lat Pulldown"
       ],
       "file": "neutral-lat-pulldown.svg"
     },
@@ -635,7 +611,6 @@
       "slug": "romanian-deadlift",
       "names": [
         "Romanian Deadlift",
-        "Dumbbell Romanian Deadlift",
         "Conventional Deadlift",
         "Dumbbell Single Leg Deadlift"
       ],
@@ -661,7 +636,6 @@
         "Single Leg Glute Bridge",
         "Mini Band Glute Bridge",
         "Mini Band Frog Pumps",
-        "Glute Bridge",
         "Glute bridge march"
       ],
       "file": "single-leg-glute-bridge.svg"
@@ -669,8 +643,7 @@
     {
       "slug": "single-seated-leg-press",
       "names": [
-        "Single Seated Leg Press",
-        "Leg Extension"
+        "Single Seated Leg Press"
       ],
       "file": "single-seated-leg-press.svg"
     },
@@ -723,10 +696,553 @@
       "slug": "superband-pull-apart",
       "names": [
         "Superband Pull Apart",
-        "SuperBand Dislocates",
-        "Pallof Press"
+        "SuperBand Dislocates"
       ],
       "file": "superband-pull-apart.svg"
+    },
+    {
+      "slug": "front-squat",
+      "names": [
+        "Barbell Front Squat",
+        "Front Squat"
+      ],
+      "file": "front-squat.svg"
+    },
+    {
+      "slug": "trap-bar-deadlift",
+      "names": [
+        "Trap Bar Deadlift",
+        "Hex Bar Deadlift"
+      ],
+      "file": "trap-bar-deadlift.svg"
+    },
+    {
+      "slug": "sumo-deadlift",
+      "names": [
+        "Sumo Deadlift"
+      ],
+      "file": "sumo-deadlift.svg"
+    },
+    {
+      "slug": "snatch",
+      "names": [
+        "Snatch",
+        "Squat Snatch"
+      ],
+      "file": "snatch.svg"
+    },
+    {
+      "slug": "power-snatch",
+      "names": [
+        "Power Snatch"
+      ],
+      "file": "power-snatch.svg"
+    },
+    {
+      "slug": "hang-snatch",
+      "names": [
+        "Hang Snatch",
+        "Hang Power Snatch"
+      ],
+      "file": "hang-snatch.svg"
+    },
+    {
+      "slug": "overhead-squat",
+      "names": [
+        "Overhead Squat"
+      ],
+      "file": "overhead-squat.svg"
+    },
+    {
+      "slug": "snatch-balance",
+      "names": [
+        "Snatch Balance"
+      ],
+      "file": "snatch-balance.svg"
+    },
+    {
+      "slug": "muscle-snatch",
+      "names": [
+        "Muscle Snatch"
+      ],
+      "file": "muscle-snatch.svg"
+    },
+    {
+      "slug": "clean",
+      "names": [
+        "Clean",
+        "Squat Clean"
+      ],
+      "file": "clean.svg"
+    },
+    {
+      "slug": "power-clean",
+      "names": [
+        "Power Clean"
+      ],
+      "file": "power-clean.svg"
+    },
+    {
+      "slug": "hang-clean",
+      "names": [
+        "Hang Clean",
+        "Hang Power Clean"
+      ],
+      "file": "hang-clean.svg"
+    },
+    {
+      "slug": "split-jerk",
+      "names": [
+        "Split Jerk",
+        "Jerk"
+      ],
+      "file": "split-jerk.svg"
+    },
+    {
+      "slug": "clean-and-jerk",
+      "names": [
+        "Clean and Jerk"
+      ],
+      "file": "clean-and-jerk.svg"
+    },
+    {
+      "slug": "push-press",
+      "names": [
+        "Push Press"
+      ],
+      "file": "push-press.svg"
+    },
+    {
+      "slug": "push-jerk",
+      "names": [
+        "Push Jerk",
+        "Power Jerk"
+      ],
+      "file": "push-jerk.svg"
+    },
+    {
+      "slug": "clean-pull",
+      "names": [
+        "Clean Pull",
+        "Clean High Pull"
+      ],
+      "file": "clean-pull.svg"
+    },
+    {
+      "slug": "snatch-pull",
+      "names": [
+        "Snatch Pull",
+        "Snatch High Pull"
+      ],
+      "file": "snatch-pull.svg"
+    },
+    {
+      "slug": "snatch-grip-rdl",
+      "names": [
+        "Snatch Grip Romanian Deadlift"
+      ],
+      "file": "snatch-grip-rdl.svg"
+    },
+    {
+      "slug": "jerk-footwork",
+      "names": [
+        "Jerk Footwork Drill"
+      ],
+      "file": "jerk-footwork.svg"
+    },
+    {
+      "slug": "db-rdl",
+      "names": [
+        "Dumbbell Romanian Deadlift",
+        "Dumbbell RDL"
+      ],
+      "file": "db-rdl.svg"
+    },
+    {
+      "slug": "db-step-up",
+      "names": [
+        "Dumbbell Step Up",
+        "Step Up"
+      ],
+      "file": "db-step-up.svg"
+    },
+    {
+      "slug": "db-sumo-squat",
+      "names": [
+        "Dumbbell Sumo Squat",
+        "Sumo Squat"
+      ],
+      "file": "db-sumo-squat.svg"
+    },
+    {
+      "slug": "leg-extension",
+      "names": [
+        "Leg Extension",
+        "Machine Leg Extension"
+      ],
+      "file": "leg-extension.svg"
+    },
+    {
+      "slug": "seated-leg-curl",
+      "names": [
+        "Seated Leg Curl",
+        "Machine Seated Leg Curl"
+      ],
+      "file": "seated-leg-curl.svg"
+    },
+    {
+      "slug": "lying-leg-curl",
+      "names": [
+        "Lying Leg Curl",
+        "Machine Lying Leg Curl"
+      ],
+      "file": "lying-leg-curl.svg"
+    },
+    {
+      "slug": "hack-squat",
+      "names": [
+        "Hack Squat",
+        "Machine Hack Squat"
+      ],
+      "file": "hack-squat.svg"
+    },
+    {
+      "slug": "hip-adduction",
+      "names": [
+        "Hip Adduction Machine",
+        "Machine Seated Adduction",
+        "Machine Hip Adduction"
+      ],
+      "file": "hip-adduction.svg"
+    },
+    {
+      "slug": "cable-glute-kickback",
+      "names": [
+        "Cable Glute Kickback",
+        "Glute Kickback Machine",
+        "Glute Kickback"
+      ],
+      "file": "cable-glute-kickback.svg"
+    },
+    {
+      "slug": "glute-bridge",
+      "names": [
+        "Glute Bridge",
+        "Bodyweight Glute Bridge"
+      ],
+      "file": "glute-bridge.svg"
+    },
+    {
+      "slug": "cossack-squat",
+      "names": [
+        "Cossack Squat"
+      ],
+      "file": "cossack-squat.svg"
+    },
+    {
+      "slug": "kb-deadlift",
+      "names": [
+        "Kettlebell Deadlift"
+      ],
+      "file": "kb-deadlift.svg"
+    },
+    {
+      "slug": "db-shoulder-press",
+      "names": [
+        "Dumbbell Shoulder Press",
+        "Seated Dumbbell Shoulder Press"
+      ],
+      "file": "db-shoulder-press.svg"
+    },
+    {
+      "slug": "incline-db-press",
+      "names": [
+        "Incline Dumbbell Press",
+        "Incline Dumbbell Bench Press"
+      ],
+      "file": "incline-db-press.svg"
+    },
+    {
+      "slug": "arnold-press",
+      "names": [
+        "Dumbbell Arnold Press",
+        "Arnold Press"
+      ],
+      "file": "arnold-press.svg"
+    },
+    {
+      "slug": "assisted-dip",
+      "names": [
+        "Assisted Dip",
+        "Machine Dip",
+        "Dip"
+      ],
+      "file": "assisted-dip.svg"
+    },
+    {
+      "slug": "cable-chest-fly",
+      "names": [
+        "Cable Chest Fly",
+        "Cable Fly"
+      ],
+      "file": "cable-chest-fly.svg"
+    },
+    {
+      "slug": "cable-lateral-raise",
+      "names": [
+        "Cable Lateral Raise"
+      ],
+      "file": "cable-lateral-raise.svg"
+    },
+    {
+      "slug": "cable-overhead-tricep",
+      "names": [
+        "Cable Overhead Tricep Extension",
+        "Overhead Tricep Extension"
+      ],
+      "file": "cable-overhead-tricep.svg"
+    },
+    {
+      "slug": "lat-pulldown",
+      "names": [
+        "Lat Pulldown",
+        "Wide Grip Lat Pulldown"
+      ],
+      "file": "lat-pulldown.svg"
+    },
+    {
+      "slug": "chest-supported-row",
+      "names": [
+        "Chest Supported Dumbbell Row",
+        "Chest Supported Row"
+      ],
+      "file": "chest-supported-row.svg"
+    },
+    {
+      "slug": "face-pull",
+      "names": [
+        "Face Pull",
+        "Cable Face Pull"
+      ],
+      "file": "face-pull.svg"
+    },
+    {
+      "slug": "straight-arm-pulldown",
+      "names": [
+        "Straight Arm Pulldown",
+        "Cable Straight Arm Pulldown"
+      ],
+      "file": "straight-arm-pulldown.svg"
+    },
+    {
+      "slug": "rear-delt-fly",
+      "names": [
+        "Rear Delt Fly",
+        "Dumbbell Rear Delt Fly",
+        "Reverse Fly",
+        "Machine Seated Reverse Fly"
+      ],
+      "file": "rear-delt-fly.svg"
+    },
+    {
+      "slug": "cable-bicep-curl",
+      "names": [
+        "Cable Bicep Curl",
+        "Cable Curl"
+      ],
+      "file": "cable-bicep-curl.svg"
+    },
+    {
+      "slug": "incline-db-curl",
+      "names": [
+        "Incline Dumbbell Curl"
+      ],
+      "file": "incline-db-curl.svg"
+    },
+    {
+      "slug": "dead-bug",
+      "names": [
+        "Dead Bug"
+      ],
+      "file": "dead-bug.svg"
+    },
+    {
+      "slug": "bird-dog",
+      "names": [
+        "Bird Dog"
+      ],
+      "file": "bird-dog.svg"
+    },
+    {
+      "slug": "side-plank",
+      "names": [
+        "Side Plank",
+        "Elbow Side Plank",
+        "Side Plank on Knee (Forearm)"
+      ],
+      "file": "side-plank.svg"
+    },
+    {
+      "slug": "pallof-press",
+      "names": [
+        "Pallof Press",
+        "Cable Pallof Press"
+      ],
+      "file": "pallof-press.svg"
+    },
+    {
+      "slug": "cable-woodchop",
+      "names": [
+        "Cable Woodchop",
+        "Woodchop"
+      ],
+      "file": "cable-woodchop.svg"
+    },
+    {
+      "slug": "hanging-knee-raise",
+      "names": [
+        "Hanging Knee Raise",
+        "Hanging Leg Raise",
+        "Captains chair knee raise"
+      ],
+      "file": "hanging-knee-raise.svg"
+    },
+    {
+      "slug": "ab-wheel",
+      "names": [
+        "Ab Wheel Rollout",
+        "Ab Wheel"
+      ],
+      "file": "ab-wheel.svg"
+    },
+    {
+      "slug": "hollow-hold",
+      "names": [
+        "Hollow Hold",
+        "Hollow Body Hold",
+        "Half hollow hold"
+      ],
+      "file": "hollow-hold.svg"
+    },
+    {
+      "slug": "suitcase-carry",
+      "names": [
+        "Suitcase Carry",
+        "Single Arm Farmer Carry"
+      ],
+      "file": "suitcase-carry.svg"
+    },
+    {
+      "slug": "incline-walk",
+      "names": [
+        "Treadmill Incline Walk",
+        "Incline Walk"
+      ],
+      "file": "incline-walk.svg"
+    },
+    {
+      "slug": "stairmaster",
+      "names": [
+        "Stairmaster",
+        "Stair Climber"
+      ],
+      "file": "stairmaster.svg"
+    },
+    {
+      "slug": "ski-erg",
+      "names": [
+        "Ski Erg"
+      ],
+      "file": "ski-erg.svg"
+    },
+    {
+      "slug": "spin-bike",
+      "names": [
+        "Spin Bike",
+        "Indoor Cycling",
+        "Cycling"
+      ],
+      "file": "spin-bike.svg"
+    },
+    {
+      "slug": "slam-ball",
+      "names": [
+        "Slam Ball",
+        "Ball Slam",
+        "Medicine Ball Slam",
+        "Oblique Ball Slam"
+      ],
+      "file": "slam-ball.svg"
+    },
+    {
+      "slug": "sled-push",
+      "names": [
+        "Sled Push",
+        "Prowler Push",
+        "Sled Pull"
+      ],
+      "file": "sled-push.svg"
+    },
+    {
+      "slug": "thoracic-rotation",
+      "names": [
+        "Thoracic Spine Rotation",
+        "Open Book Stretch",
+        "Side Lying Thoracic Rotation"
+      ],
+      "file": "thoracic-rotation.svg"
+    },
+    {
+      "slug": "hip-90-90",
+      "names": [
+        "90/90 Hip Switch",
+        "90/90 Stretch"
+      ],
+      "file": "hip-90-90.svg"
+    },
+    {
+      "slug": "couch-stretch",
+      "names": [
+        "Couch Stretch",
+        "Hip Flexor Stretch",
+        "Static Hip Flexor Stretch",
+        "Rear Foot Elevated Hip Flexor Stretch",
+        "Static Rear Foot Elevated Hip Flexor Stretch"
+      ],
+      "file": "couch-stretch.svg"
+    },
+    {
+      "slug": "worlds-greatest-stretch",
+      "names": [
+        "World's Greatest Stretch"
+      ],
+      "file": "worlds-greatest-stretch.svg"
+    },
+    {
+      "slug": "foam-roll-quads",
+      "names": [
+        "Foam Roll Quads",
+        "Foam Rolling Quads",
+        "Foam Roller Quadricep"
+      ],
+      "file": "foam-roll-quads.svg"
+    },
+    {
+      "slug": "foam-roll-thoracic",
+      "names": [
+        "Foam Roll Thoracic Spine",
+        "Foam Rolling Upper Back",
+        "Foam Roller Thoracic Spine Extensions"
+      ],
+      "file": "foam-roll-thoracic.svg"
+    },
+    {
+      "slug": "reformer-pilates",
+      "names": [
+        "Reformer Pilates Class",
+        "Reformer Pilates"
+      ],
+      "file": "reformer-pilates.svg"
     }
   ],
   "program_list": [
