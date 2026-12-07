@@ -1291,6 +1291,8 @@ button.ex-title:focus-visible { outline: var(--border-width-strong) solid var(--
 .share-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .share-line p { margin: 0; }
 .share-nudge { margin: var(--space-3) 0 0; }
+.wins-invite-text { margin: 0 0 var(--space-3); }
+.wins-invite-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 button.link {
   padding: 0;
   border: 0;
