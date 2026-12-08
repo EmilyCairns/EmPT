@@ -91,6 +91,8 @@ const formatDateTime = (ts) =>
   new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const goalsBox = (label, text) => h('div', { class: 'goals' }, h('p', { class: 'eyebrow' }, label), h('p', {}, text));
 const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'there';
+// "Amy", "Amy and Lily", "Amy, Lily and Jo".
+const listText = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
 const clientName = (id) => state.clients.find((c) => c.id === id)?.full_name || 'a client';
 
 // altSubmitLabel adds a second, outlined submit button; onSubmit is then
@@ -1516,6 +1518,21 @@ function openWorkoutEditor(client, workout, onSaved, opts = {}) {
   const rows = (workout?.exercises || []).map((e) => ({ ...blankExercise(), ...e }));
   if (!rows.length) rows.push(blankExercise());
 
+  // A new workout can go to other clients too (e.g. two clients training
+  // together): each gets their own copy to log.
+  const others = isNew && !tpl && !logNow ? state.clients.filter((c) => c.id !== client.id && c.email).sort((a, b) => a.full_name.localeCompare(b.full_name)) : [];
+  const alsoFor = new Set();
+  const alsoField = others.length ? field('Also add for (optional)', h('div', { class: 'chips' }, others.map((c) => {
+    const chip = h('button', {
+      type: 'button', class: 'chip-toggle', 'aria-pressed': 'false',
+      onclick: () => {
+        if (alsoFor.has(c.id)) alsoFor.delete(c.id); else alsoFor.add(c.id);
+        chip.setAttribute('aria-pressed', String(alsoFor.has(c.id)));
+      },
+    }, c.full_name);
+    return chip;
+  })), 'Training people together? Pick them and they each get their own copy to log.') : null;
+
   const exList = h('div', { class: 'ex-editor' });
   const iconBtn = (label, text, disabled, onclick) =>
     h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': label, title: label, disabled, onclick }, text);
@@ -1562,6 +1579,7 @@ function openWorkoutEditor(client, workout, onSaved, opts = {}) {
       logNow ? h('p', { class: 'muted small' }, `Add the exercises you're doing together. Next you'll enter the weights and reps, and it's saved to ${firstName(client.full_name)}'s history.`) : null,
       field('Title', title),
       tpl ? null : field('Date', date, logNow ? null : 'Leave empty for a workout they can do any time.'),
+      alsoField,
       logNow ? null : field('Notes', notes),
       libraryDatalist(),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Exercises'),
@@ -1616,12 +1634,14 @@ function openWorkoutEditor(client, workout, onSaved, opts = {}) {
         return;
       }
       const { error } = isNew
-        ? await sb.from('workouts').insert(payload)
+        ? await sb.from('workouts').insert([payload, ...[...alsoFor].map((id) => ({ ...payload, client_id: id }))])
         : await sb.from('workouts').update(payload).eq('id', workout.id);
       if (error) return error.message;
+      const who = listText([client, ...others.filter((c) => alsoFor.has(c.id))].map((c) => firstName(c.full_name)));
+      const many = alsoFor.size > 0;
       toast(payload.is_draft
-        ? `Saved as a draft. ${firstName(client.full_name)} can't see it yet.`
-        : `Published. ${firstName(client.full_name)} can see it now.`);
+        ? `Saved as a draft. ${who} can't see it yet.`
+        : `Published. ${who} can see ${many ? 'their copies' : 'it'} now.`);
       onSaved();
     },
   });
