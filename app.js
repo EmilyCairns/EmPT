@@ -2762,11 +2762,11 @@ function openLogDialog(w, { clientId, maxes, logs, feedback = null, asTrainer, o
       oninput: (ev) => { r[key] = ev.target.value; },
     });
     const draw = () => setsEl.replaceChildren(
-      h('div', { class: 'set-row set-head', 'aria-hidden': 'true' }, h('span', {}, 'Set'), h('span', {}, 'kg'), h('span', {}, 'Reps'), h('span', {}, 'Effort'), h('span')),
+      h('div', { class: 'set-row set-head', 'aria-hidden': 'true' }, h('span', {}, 'Set'), h('span', {}, 'Reps'), h('span', {}, 'kg'), h('span', {}, 'Effort'), h('span')),
       ...rows.map((r, j) => h('div', { class: 'set-row' },
         h('span', { class: 'set-num' }, String(j + 1)),
-        num(r, 'weight', planKg, '0.5', `${e.name} set ${j + 1} weight in kg`),
         num(r, 'reps', planReps, '1', `${e.name} set ${j + 1} reps`),
+        num(r, 'weight', planKg, '0.5', `${e.name} set ${j + 1} weight in kg`),
         num(r, 'rpe', '1–10', '0.5', `${e.name} set ${j + 1} effort out of 10`),
         h('button', { type: 'button', class: 'btn icon', 'aria-label': `Remove set ${j + 1}`, title: 'Remove set', onclick: () => { rows.splice(j, 1); draw(); } }, '✕'))));
     draw();
@@ -3371,17 +3371,17 @@ async function renderWorkoutPage() {
         if (rest) timer.setDuration(rest);
       },
     });
-    // A small table, like ROCC's: # · Last time · kg · reps (· plates).
+    // A small table, like ROCC's: # · Last time · reps · kg (· rest · plates).
     const lastText = (l) => (l ? [l.weight_kg != null ? `${Number(l.weight_kg)}` : null, l.reps != null ? `${l.reps}` : null].filter(Boolean).join(noKg ? '' : '×') || '–' : '–');
     const draw = () => fill(setsEl,
       h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
-        h('span', {}, '#'), h('span', { class: 'set-last' }, 'Last'), noKg ? null : h('span', {}, 'kg'), h('span', {}, timed ? 'Time' : 'Reps'), restText ? h('span', {}, 'Rest') : null, barbell ? h('span') : null),
+        h('span', {}, '#'), h('span', { class: 'set-last' }, 'Last'), h('span', {}, timed ? 'Time' : 'Reps'), noKg ? null : h('span', {}, 'kg'), restText ? h('span', {}, 'Rest') : null, barbell ? h('span') : null),
       ...rows.map((r, j) => h('div', { class: 'set-row' + (hasReps(r) ? ' done' : '') },
         h('span', { class: 'set-num' }, String(j + 1)),
         // What they did on this set last time.
         h('span', { class: 'set-last', title: previous?.[j] ? `Last time: ${prevSetText(previous[j], false)}` : 'Not done before' }, lastText(previous?.[j])),
-        noKg ? null : num(r, 'weight', planKg, '0.5', `${e.name} set ${j + 1} weight in kg`),
         num(r, 'reps', planReps, '1', `${e.name} set ${j + 1} ${timed ? 'seconds' : 'reps'}`),
+        noKg ? null : num(r, 'weight', planKg, '0.5', `${e.name} set ${j + 1} weight in kg`),
         // Tap the rest to start the timer by hand.
         restText ? h('button', { type: 'button', class: 'rest-btn', 'aria-label': `Start a ${restLabel(restText)} rest`, onclick: () => timer.start(rest || undefined) }, restText) : null,
         // Barbell lifts: tap the bar to see how to load this set's weight.
@@ -3399,6 +3399,7 @@ async function renderWorkoutPage() {
     const what = e.reps ? (sets ? `${sets} × ${e.reps}` : repsText(e.reps)) : sets ? plural(Number(sets) || sets, 'set') : '';
     const weight = target && !target.missing ? `${kg(target.kg)} (${target.pct}% of ${target.rm}RM)` : Number(e.pct) > 0 ? `${e.pct}% of ${parseInt(e.rm, 10) || 1}RM` : e.load;
     const status = h('span', { class: 'ex-status' });
+    const actions = h('div', { class: 'ex-actions' });
     const lib = findLib(e);
     const hasInfo = !!(lib?.cues || safeUrl(lib?.video_url));
     const info = hasInfo ? howTo(e) : null;
@@ -3425,8 +3426,24 @@ async function renderWorkoutPage() {
         status),
       info,
       setsEl,
-      h('div', { class: 'ex-actions' },
-        h('button', { type: 'button', class: 'add-set', onclick: () => { rows.push({ weight: rows.at(-1)?.weight ?? '', reps: '', done: false }); persist(); draw(); markDone(); } }, extraClass ? '+ Add round' : '+ Add set')));
+      actions);
+    // Add a set, or take the last one off (e.g. one added by mistake).
+    function drawActions() {
+      const unit = extraClass ? 'round' : 'set';
+      fill(actions,
+        h('button', { type: 'button', class: 'add-set', onclick: () => { rows.push({ weight: rows.at(-1)?.weight ?? '', reps: '', done: false }); changed(); } }, `+ Add ${unit}`),
+        rows.length > 1 ? h('button', {
+          type: 'button', class: 'add-set remove-set',
+          onclick: () => {
+            const last = rows.at(-1);
+            if ((hasReps(last) || (last.weight !== '' && last.weight != null && last.weight !== rows.at(-2)?.weight)) && !confirm(`Remove ${unit} ${rows.length}? What you entered for it goes too.`)) return;
+            rows.pop();
+            changed();
+          },
+        }, `− Remove ${unit}`) : null);
+    }
+    function changed() { persist(); draw(); drawActions(); markDone(); }
+    drawActions();
     function markDone() {
       const n = rows.filter(hasReps).length;
       el.classList.toggle('is-done', isDone());

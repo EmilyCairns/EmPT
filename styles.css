@@ -1584,6 +1584,9 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .ex-actions { margin-top: var(--space-2); }
 .add-set { width: 100%; padding: var(--space-2); border: var(--border-width) dashed var(--color-border); border-radius: var(--radius-nav); background: none; color: var(--color-text-muted); font: inherit; font-size: var(--text-body-sm); cursor: pointer; }
 .add-set:hover { border-color: var(--color-accent); color: var(--color-accent-text); }
+.ex-actions:has(.remove-set) { display: flex; gap: var(--space-2); }
+.ex-actions .add-set { flex: 1; }
+.remove-set:hover { border-color: var(--color-danger); color: var(--color-danger); }
 /* Supersets and the warm-up: a terracotta bar down the left, a small
    heading, and (supersets) the rest after each round at the bottom. */
 .log-group, .log-warmup { border-left: var(--space-1) solid var(--color-accent); }
