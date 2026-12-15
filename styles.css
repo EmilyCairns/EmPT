@@ -1578,7 +1578,8 @@ button.link:focus-visible { outline: var(--border-width-strong) solid var(--colo
 .workout-page .set-head { font-size: var(--text-eyebrow); }
 .workout-page .set-num { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--color-text-muted); }
 .workout-page .set-row.done .set-num { color: var(--color-accent-text); }
-.set-last { overflow: hidden; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-mono); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.set-last { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-1); color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-mono); line-height: var(--leading-tight); text-align: center; }
+.set-last-part { white-space: nowrap; }
 .workout-page .set-row input { height: var(--control-height-sm); padding: 0 var(--space-1); border-radius: var(--radius-nav); }
 .workout-page .bar-btn { width: var(--control-height-sm); height: var(--control-height-sm); }
 .ex-actions { margin-top: var(--space-2); }
