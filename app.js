@@ -3372,7 +3372,12 @@ async function renderWorkoutPage() {
       },
     });
     // A small table, like ROCC's: # · Last time · reps · kg (· rest · plates).
-    const lastText = (l) => (l ? [l.weight_kg != null ? `${Number(l.weight_kg)}` : null, l.reps != null ? `${l.reps}` : null].filter(Boolean).join(noKg ? '' : '×') || '–' : '–');
+    // Last time, reps first like the boxes: "5 × 50kg".
+    // Each part stays whole; on a narrow phone the kg drops to a second line.
+    const lastText = (l) => {
+      const parts = l ? [l.reps != null ? `${l.reps}` : null, !noKg && l.weight_kg != null ? `${Number(l.weight_kg)}kg` : null].filter(Boolean) : [];
+      return parts.length ? parts.map((t, k) => h('span', { class: 'set-last-part' }, k < parts.length - 1 ? `${t} ×` : t)) : '–';
+    };
     const draw = () => fill(setsEl,
       h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
         h('span', {}, '#'), h('span', { class: 'set-last' }, 'Last'), h('span', {}, timed ? 'Time' : 'Reps'), noKg ? null : h('span', {}, 'kg'), restText ? h('span', {}, 'Rest') : null, barbell ? h('span') : null),
