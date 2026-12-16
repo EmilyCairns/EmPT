@@ -3051,15 +3051,47 @@ function restTimer() {
     el.classList.remove('finished');
     label.textContent = 'Resting';
     endsAt = Date.now() + duration * 1000;
+    lastPip = null;
     clearInterval(ticker);
     ticker = setInterval(update, 250);
     show();
     update();
   }
+  // Loud enough to hear over music: square-wave pips pushed through a
+  // compressor at near full volume (the phone's own volume still caps it).
+  let out = null;
+  function beep(freq, at, len, vol = 1) {
+    if (!audio) return;
+    try {
+      if (!out) {
+        out = audio.createDynamicsCompressor();
+        out.threshold.value = -24;
+        out.ratio.value = 12;
+        const boost = audio.createGain();
+        boost.gain.value = 2.5;
+        out.connect(boost).connect(audio.destination);
+      }
+      const t0 = audio.currentTime + at;
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = 'square';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+      g.gain.setValueAtTime(vol, t0 + len - 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(g).connect(out);
+      o.start(t0);
+      o.stop(t0 + len + 0.02);
+    } catch { /* no sound */ }
+  }
+  let lastPip = null;
   function update() {
     if (endsAt == null) return;
     const left = Math.ceil((endsAt - Date.now()) / 1000);
     if (left <= 0) return finish();
+    // A short pip at 3, 2 and 1 seconds to go.
+    if (left <= 3 && left !== lastPip) { lastPip = left; beep(1000, 0, 0.12, 0.6); }
     time.textContent = clockText(left);
   }
   function stop() {
@@ -3075,18 +3107,10 @@ function restTimer() {
     time.textContent = 'Go!';
     announce.textContent = 'Rest over. Time for your next set.';
     try { navigator.vibrate?.([300, 150, 300]); } catch { /* not supported */ }
-    if (audio) {
-      for (const t of [0, 0.35, 0.7]) {
-        const o = audio.createOscillator();
-        const g = audio.createGain();
-        o.frequency.value = 880;
-        g.gain.setValueAtTime(0.0001, audio.currentTime + t);
-        g.gain.exponentialRampToValueAtTime(0.3, audio.currentTime + t + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t + 0.25);
-        o.connect(g).connect(audio.destination);
-        o.start(audio.currentTime + t);
-        o.stop(audio.currentTime + t + 0.3);
-      }
+    // Rest over: three loud high-low double beeps over about two seconds.
+    for (const t of [0, 0.7, 1.4]) {
+      beep(1320, t, 0.22);
+      beep(990, t + 0.25, 0.3);
     }
     setTimeout(() => { if (endsAt == null) { el.classList.remove('finished'); show(); } }, 5000);
   }
