@@ -2741,8 +2741,10 @@ function targetText(t, who) {
   return `${who ? `${who}: ` : 'Your weight: '}${kg(t.kg)} (${t.pct}% of ${basis})`;
 }
 
-const setText = (l) => [l.weight_kg != null ? kg(l.weight_kg) : null, l.reps != null ? `× ${l.reps}` : null].filter(Boolean).join(' ')
-  + (l.rpe != null ? ` @ ${Number(l.rpe)}` : '');
+// Reps first, the owner's order: "5 × 25 kg" (or "8 reps" / "25 kg" alone).
+const repsKg = (l) => (l.reps != null && l.weight_kg != null ? `${l.reps} × ${kg(l.weight_kg)}`
+  : l.reps != null ? plural(l.reps, 'rep') : l.weight_kg != null ? kg(l.weight_kg) : '');
+const setText = (l) => repsKg(l) + (l.rpe != null ? ` @ ${Number(l.rpe)}` : '');
 
 const SOURCE_LABEL = { trainer: `Set by ${TRAINER_NAME}`, client: 'Added by you', logged: 'From a workout' };
 
@@ -2831,8 +2833,7 @@ function openLogDialog(w, { clientId, maxes, logs, feedback = null, asTrainer, o
 
 // The sets from the most recent other workout in which this exercise was logged.
 const prevSetText = (l, withEffort = true) => [
-  l.weight_kg != null ? kg(l.weight_kg) : null,
-  l.reps != null ? `× ${l.reps}` : null,
+  repsKg(l) || null,
   withEffort && l.rpe != null ? `· effort ${Number(l.rpe)}` : null,
 ].filter(Boolean).join(' ') || 'not filled in';
 
