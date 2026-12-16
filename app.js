@@ -1120,7 +1120,7 @@ function activityFeed() {
     pbs.forEach((m) => usedPbs.add(m));
     const milestone = MILESTONES.includes(n) ? (n === 1 ? '1st workout ever!' : `${ord(n)} workout!`) : null;
     items.push({
-      at: w.completed_at, c: byId.get(w.client_id), tab: 'workouts', kind: 'done',
+      at: w.completed_at, c: byId.get(w.client_id), tab: 'workouts', kind: 'done', workoutId: w.id,
       text: [w.added_by === 'client' ? ' did an extra workout: ' : ' finished ', h('b', {}, w.title)],
       badge: milestone,
       meta: [
@@ -1185,7 +1185,7 @@ function renderActivityFeed(open) {
   const more = h('button', { type: 'button', class: 'btn ghost small feed-more', onclick: () => { shown += 25; draw(); } }, 'Show more');
   function draw() {
     fill(list, items.slice(0, shown).map((a) => h('li', {},
-      h('button', { type: 'button', class: 'feed-item' + (a.warn ? ' warn' : ''), onclick: () => open(a.c, a.tab) },
+      h('button', { type: 'button', class: 'feed-item' + (a.warn ? ' warn' : ''), onclick: () => open(a.c, a.tab, a.workoutId) },
         h('span', { class: 'feed-avatar', 'aria-hidden': 'true' }, initials(a.c.full_name)),
         h('span', { class: 'feed-body' },
           h('span', { class: 'feed-text' }, h('b', {}, a.c.full_name), ...a.text, a.badge ? h('span', { class: 'feed-badge' }, a.badge) : null),
@@ -1295,7 +1295,8 @@ async function renderTodayPanel() {
   renderClientList();
   const todayK = today();
   const hour = new Date().getHours();
-  const open = (c, tab) => { flushPendingSaves(); state.view = 'client'; state.selectedId = c.id; state.tab = tab; renderClientList(); renderPanel(); };
+  // workoutId (from the activity feed) opens that workout on their Workouts tab.
+  const open = (c, tab, workoutId = null) => { flushPendingSaves(); state.view = 'client'; state.selectedId = c.id; state.tab = tab; state.focusWorkout = workoutId; renderClientList(); renderPanel(); };
   const clients = state.clients;
   const summaries = new Map(clients.map((c) => [c.id, clientSummary(c)]));
 
@@ -1389,7 +1390,7 @@ function trainerWorkoutRow(w, c, ctx, refresh, open = false) {
       }],
     ],
   });
-  return h('details', { class: 'tw' + (w.is_draft ? ' is-draft' : w.completed_at ? ' is-done' : missed ? ' is-missed' : ''), open: open || null },
+  return h('details', { class: 'tw' + (w.is_draft ? ' is-draft' : w.completed_at ? ' is-done' : missed ? ' is-missed' : ''), 'data-workout': w.id, open: open || null },
     h('summary', {},
       h('span', { class: 'tw-when' }, w.workout_date ? dayShort(w.workout_date) : 'Any day'),
       h('span', { class: 'tw-what' }, h('b', {}, w.title), h('span', { class: 'muted small' }, meta)),
@@ -1492,6 +1493,17 @@ async function renderTrainerWorkouts(body, c) {
     past.length ? h('details', { class: 'tw-past' },
       h('summary', {}, `Past workouts (${past.length})`),
       h('div', { class: 'tw-list' }, past.map(row))) : null);
+  // Came from the activity feed: open that workout (and Past workouts if it's
+  // in there), so its logged weights and reps are right there.
+  const focus = state.focusWorkout && list.querySelector(`.tw[data-workout="${CSS.escape(state.focusWorkout)}"]`);
+  state.focusWorkout = null;
+  if (focus) {
+    const fold = focus.closest('.tw-past');
+    if (fold) fold.open = true;
+    focus.open = true;
+    focus.classList.add('is-focus');
+    requestAnimationFrame(() => focus.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
 }
 
 // Keeps the summary under the client's name current after changes.
