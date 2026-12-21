@@ -307,10 +307,16 @@
         "Cable Seated Row",
         "Cable Seated Close Grip Row",
         "Banded Row",
-        "Ring Row",
         "Wide Grip Seated Cable Row"
       ],
       "file": "cable-seated-row.svg"
+    },
+    {
+      "slug": "ring-row",
+      "names": [
+        "Ring Row"
+      ],
+      "file": "ring-row.svg"
     },
     {
       "slug": "db-bench-press",
