@@ -155,6 +155,8 @@
   --reading-max-width: 720px; /* Client's page */
   --dialog-width: 480px;
   --dialog-width-wide: 720px; /* Workout editor */
+  --dialog-width-view: 1000px; /* Trainer's window for one finished workout */
+  --comments-width: 300px;   /* Comments column in that window */
   --chat-max-height: 560px;
   /* Phone/desktop switch-over is 760px, written directly in styles.css
      (CSS can't use a variable in a media query). */
