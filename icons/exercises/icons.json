@@ -395,7 +395,6 @@
       "slug": "foam-roll-itb",
       "names": [
         "Foam Rolling for ITB Release",
-        "Foam roller hip hike",
         "Foam Roller Chest Opener Stretch",
         "Foam Roller Glute",
         "Foam Roller Slides for Rotator Cuff Strength",
@@ -403,6 +402,13 @@
         "Foam Roller Lat"
       ],
       "file": "foam-roll-itb.svg"
+    },
+    {
+      "slug": "foam-roller-hip-hike",
+      "names": [
+        "Foam roller hip hike"
+      ],
+      "file": "foam-roller-hip-hike.svg"
     },
     {
       "slug": "roller-glute-bridge",
