@@ -148,6 +148,10 @@ create table if not exists public.messages (
   created_at timestamptz not null default now()
 );
 create index if not exists messages_client_created_idx on public.messages (client_id, created_at);
+-- A trainer comment on one finished workout (from the workout window). It is
+-- an ordinary chat message too, so the client sees it in Chat.
+alter table public.messages add column if not exists workout_id uuid references public.workouts (id) on delete set null;
+create index if not exists messages_workout_idx on public.messages (workout_id) where workout_id is not null;
 
 -- What the client actually did: one row per logged set.
 -- exercise_index is the exercise's position in the workout.

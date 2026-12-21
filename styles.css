@@ -1745,3 +1745,54 @@ body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height)
 .week-plan li.now { background: var(--color-accent-wash); font-weight: var(--weight-semibold); }
 .week-plan li.now .week-plan-wk { color: var(--color-accent-text); }
 .week-plan .badge { margin: 0; }
+
+/* ---- Workout window (trainer: one finished workout, comments beside) ---- */
+
+.dialog.workout-view { width: min(var(--dialog-width-view), calc(100vw - 2 * var(--gutter))); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.dialog.workout-view:not([open]) { display: none; }
+.wv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); padding: var(--space-6) var(--space-6) var(--space-4); border-bottom: var(--border-width) solid var(--color-border); }
+.wv-head h2 { margin: var(--space-1) 0; }
+.wv-head p { margin: 0; }
+.wv-head-actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.wv-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--comments-width); min-height: 0; flex: 1; }
+.wv-main { padding: var(--space-5) var(--space-6) var(--space-6); overflow-y: auto; }
+.wv-side { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border-left: var(--border-width) solid var(--color-border); background: var(--color-surface-raised); overflow-y: auto; }
+.wv-side h3 { margin: 0; }
+.wv-list { margin: 0; padding: 0; list-style: none; }
+.wv-ex { padding: var(--space-3) 0; border-top: var(--border-width) solid var(--color-border); }
+.wv-main > .wv-list:first-child > .wv-ex:first-child, .wv-group .wv-ex:first-child { border-top: 0; }
+.wv-ex-head { display: flex; align-items: center; gap: var(--space-3); }
+.wv-ex-head b { font-weight: var(--weight-semibold); }
+.wv-icon { width: var(--space-10); height: var(--space-10); flex-shrink: 0; }
+.wv-label { display: inline-block; margin-right: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pills); background: var(--color-accent-wash); color: var(--color-accent-text); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); }
+.wv-sets { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0 0 0 calc(var(--space-10) + var(--space-3)); list-style: none; font-size: var(--text-body-sm); }
+.wv-sets li { display: flex; align-items: center; gap: var(--space-3); }
+.wv-set-n { min-width: calc(var(--space-10) + var(--space-2)); color: var(--color-accent-text); font-weight: var(--weight-semibold); }
+.wv-nolog { margin: var(--space-1) 0 0 calc(var(--space-10) + var(--space-3)); }
+.wv-group { margin: var(--space-3) 0; padding-left: var(--space-3); border-left: var(--border-width-strong) solid var(--color-accent); }
+.wv-group-label { margin: 0 0 var(--space-1); }
+.wv-warmup { margin: 0; padding-left: var(--space-5); font-size: var(--text-body-sm); }
+.wv-fb, .wv-pbs, .wv-msg { padding: var(--space-3); border-radius: var(--radius-nav); background: var(--color-surface); }
+.wv-fb { border-left: var(--border-width-strong) solid var(--color-accent); }
+.wv-fb p, .wv-pbs p, .wv-msg p { margin: 0; }
+.wv-fb > * + *, .wv-msg > * + * { margin-top: var(--space-2); }
+.wv-fb .chips { margin: var(--space-2) 0 0; }
+.wv-pbs ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); font-size: var(--text-body-sm); }
+.wv-msg-who { font-size: var(--text-body-sm); font-weight: var(--weight-semibold); }
+.wv-msg-who time { color: var(--color-text-muted); font-weight: var(--weight-regular); }
+.wv-effort { font-size: var(--text-body-sm); }
+.wv-thread { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.wv-thread:empty { display: none; }
+.wv-msg.mine { background: var(--color-accent-wash); }
+.wv-reply { display: flex; flex-direction: column; gap: var(--space-2); margin-top: auto; }
+.wv-reply textarea { width: 100%; }
+.feed-badge.soft { background: var(--color-accent-wash); color: var(--color-accent-text); }
+
+@media (max-width: 760px) {
+  .wv-head { flex-direction: column-reverse; padding: var(--space-4); }
+  .wv-head-actions { align-self: stretch; justify-content: space-between; }
+  .wv-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .wv-main { padding: var(--space-4); overflow: visible; }
+  .wv-side { order: -1; border-left: 0; border-bottom: var(--border-width) solid var(--color-border); overflow: visible; }
+  .wv-sets, .wv-nolog { padding-left: 0; margin-left: 0; }
+}

@@ -1122,7 +1122,7 @@ function activityFeed() {
     items.push({
       at: w.completed_at, c: byId.get(w.client_id), tab: 'workouts', kind: 'done', workoutId: w.id,
       text: [w.added_by === 'client' ? ' did an extra workout: ' : ' finished ', h('b', {}, w.title)],
-      badge: milestone,
+      badges: [milestone, pbs.length ? (pbs.length > 1 ? `${pbs.length} PBs` : 'PB') : null, fb?.comment ? 'Comment' : null].filter(Boolean),
       meta: [
         fb?.effort ? `Effort ${fb.effort}/10` : null,
         pbs.length ? `${plural(pbs.length, 'new best')}: ${pbs.map((m) => `${exName(m.exercise_id)} ${m.reps}RM ${kg(m.weight_kg)}`).join(', ')}` : null,
@@ -1188,7 +1188,7 @@ function renderActivityFeed(open) {
       h('button', { type: 'button', class: 'feed-item' + (a.warn ? ' warn' : ''), onclick: () => open(a.c, a.tab, a.workoutId) },
         h('span', { class: 'feed-avatar', 'aria-hidden': 'true' }, initials(a.c.full_name)),
         h('span', { class: 'feed-body' },
-          h('span', { class: 'feed-text' }, h('b', {}, a.c.full_name), ...a.text, a.badge ? h('span', { class: 'feed-badge' }, a.badge) : null),
+          h('span', { class: 'feed-text' }, h('b', {}, a.c.full_name), ...a.text, (a.badges || []).map((b) => h('span', { class: 'feed-badge' + (b === 'Comment' ? ' soft' : '') }, b))),
           a.meta ? h('span', { class: 'feed-meta' }, a.meta) : null,
           a.quote ? h('span', { class: 'feed-quote' }, `“${a.quote.length > 140 ? `${a.quote.slice(0, 140)}…` : a.quote}”`) : null,
           h('span', { class: 'feed-when' }, feedWhen(a.at)))))));
@@ -1295,8 +1295,14 @@ async function renderTodayPanel() {
   renderClientList();
   const todayK = today();
   const hour = new Date().getHours();
-  // workoutId (from the activity feed) opens that workout on their Workouts tab.
-  const open = (c, tab, workoutId = null) => { flushPendingSaves(); state.view = 'client'; state.selectedId = c.id; state.tab = tab; state.focusWorkout = workoutId; renderClientList(); renderPanel(); };
+  const goTo = (c, tab, workoutId = null) => { flushPendingSaves(); state.view = 'client'; state.selectedId = c.id; state.tab = tab; state.focusWorkout = workoutId; renderClientList(); renderPanel(); };
+  // A finished workout in the activity feed opens in its own window; its
+  // "<name>'s page" button goes to it on their Workouts tab.
+  const open = (c, tab, workoutId = null) => {
+    const w = workoutId && state.overview?.workouts.find((x) => x.id === workoutId);
+    if (w) return openWorkoutViewer(w, c, { onOpenClient: () => goTo(c, 'workouts', workoutId) });
+    return goTo(c, tab);
+  };
   const clients = state.clients;
   const summaries = new Map(clients.map((c) => [c.id, clientSummary(c)]));
 
@@ -1365,7 +1371,8 @@ function trainerWorkoutRow(w, c, ctx, refresh, open = false) {
         toast(`Published. ${firstName(c.full_name)} can see it now.`);
         refresh();
       }, true)
-    : !w.completed_at && state.lifting ? quick('Log', () => openLogDialog(w, { clientId: c.id, ...ctx, asTrainer: true, onSaved: refresh })) : null;
+    : w.completed_at ? quick('View', () => openWorkoutViewer(w, c))
+    : state.lifting ? quick('Log', () => openLogDialog(w, { clientId: c.id, ...ctx, asTrainer: true, onSaved: refresh })) : null;
   const card = workoutCard(w, {
     onChange: refresh,
     trainerFor: c,
@@ -1397,6 +1404,125 @@ function trainerWorkoutRow(w, c, ctx, refresh, open = false) {
       h('span', { class: 'tw-status' }, status),
       quickAction),
     h('div', { class: 'tw-body' }, card));
+}
+
+// The trainer's window for one finished workout (like Trainerize's): what the
+// client did, set by set, with new bests marked, and the comments down the
+// side. Replies go to the client's chat, tagged with the workout.
+async function openWorkoutViewer(w, c, { onOpenClient } = {}) {
+  const who = firstName(c.full_name);
+  const main = h('div', { class: 'wv-main' }, h('p', { class: 'muted' }, 'Loading…'));
+  const side = h('aside', { class: 'wv-side', 'aria-label': 'Comments' });
+  const dlg = h('dialog', { class: 'dialog workout-view', 'aria-label': w.title },
+    h('header', { class: 'wv-head' },
+      h('div', {},
+        h('p', { class: 'eyebrow' }, [w.completed_at ? formatDate(dayKey(new Date(w.completed_at))) : w.workout_date ? formatDate(w.workout_date) : 'Any day', c.full_name].join(' · ')),
+        h('h2', {}, w.title),
+        h('p', { class: 'muted small' }, [
+          w.completed_at ? `✓ Done ${timeText(new Date(w.completed_at))}` : 'Not done yet',
+          w.program_week ? `Week ${w.program_week}` : null,
+          w.added_by === 'client' ? `Added by ${who}` : null,
+        ].filter(Boolean).join(' · '))),
+      h('div', { class: 'wv-head-actions' },
+        onOpenClient ? h('button', { type: 'button', class: 'btn small', onclick: () => { dlg.close(); onOpenClient(); } }, `${who}’s page`) : null,
+        h('button', { type: 'button', class: 'btn ghost small wv-close', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕'))),
+    h('div', { class: 'wv-layout' }, main, side));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // tap outside closes
+  document.body.append(dlg);
+  dlg.showModal();
+
+  const quiet = (res) => (res.error ? (isMissingTable(res.error) || /workout_id/.test(res.error.message) ? null : (toast(res.error.message, true), null)) : res.data);
+  const [logRes, fbRes, maxRes, msgRes] = await Promise.all([
+    sb.from('set_logs').select('*').eq('workout_id', w.id),
+    sb.from('workout_feedback').select('*').eq('workout_id', w.id).maybeSingle(),
+    sb.from('client_maxes').select('*').eq('client_id', c.id).eq('source', 'logged'),
+    sb.from('messages').select('*').eq('workout_id', w.id).order('created_at', { ascending: true }),
+  ]);
+  if (!dlg.isConnected) return;
+  const logs = quiet(logRes) || [];
+  const fb = quiet(fbRes);
+  const msgs = quiet(msgRes); // null before the column exists: no replies here
+  // New bests: rep maxes logged around when this workout was finished that match a set in it.
+  const doneAt = w.completed_at ? new Date(w.completed_at).getTime() : null;
+  const pbs = doneAt == null ? [] : (quiet(maxRes) || []).filter((m) => Math.abs(new Date(m.created_at).getTime() - doneAt) < 6 * 36e5
+    && logs.some((l) => l.exercise_id === m.exercise_id && l.reps === m.reps && Number(l.weight_kg) === Number(m.weight_kg)));
+  const isPb = (l) => pbs.some((m) => l.exercise_id === m.exercise_id && l.reps === m.reps && Number(l.weight_kg) === Number(m.weight_kg));
+
+  // Main: instructions, then each exercise with its sets.
+  const exercises = Array.isArray(w.exercises) ? w.exercises : [];
+  const labels = exerciseLabels(exercises);
+  const exBlock = ({ e, i }) => {
+    const sets = logs.filter((l) => l.exercise_index === i).sort((a, b) => a.set_number - b.set_number);
+    return h('li', { class: 'wv-ex' },
+      h('div', { class: 'wv-ex-head' },
+        exerciseIcon(e, 'ex-icon wv-icon') || h('span', { class: 'wv-icon' }),
+        h('div', {},
+          h('span', { class: 'wv-label' }, labels[i]),
+          h('b', {}, e.name),
+          prescription(e) ? h('span', { class: 'ex-meta' }, prescription(e)) : null)),
+      sets.length
+        ? h('ol', { class: 'wv-sets' }, sets.map((l) => h('li', {},
+            h('span', { class: 'wv-set-n' }, `Set ${l.set_number}`),
+            h('span', {}, setText(l) || '–'),
+            isPb(l) ? h('span', { class: 'feed-badge' }, 'PB') : null)))
+        : h('p', { class: 'muted small wv-nolog' }, w.completed_at ? 'Nothing logged' : 'Not logged yet'));
+  };
+  const roundsTxt = (r) => `${String(r).trim()} round${String(r).trim() === '1' ? '' : 's'}`;
+  const sections = exerciseSections(exercises).map((sec) => (sec.warmup
+    ? h('section', { class: 'wv-group' }, h('p', { class: 'eyebrow wv-group-label' }, sec.rounds ? `Warm up · ${roundsTxt(sec.rounds)}` : 'Warm up'),
+        h('ul', { class: 'wv-warmup' }, sec.items.map(({ e }) => h('li', {}, e.name, e.reps ? h('span', { class: 'muted' }, ` · ${repsText(e.reps)}`) : null))))
+    : sec.group
+      ? h('section', { class: 'wv-group superset' }, h('p', { class: 'eyebrow wv-group-label' }, `Superset${sec.rounds ? ` · ${roundsTxt(sec.rounds)}` : ''}`),
+          h('ol', { class: 'wv-list' }, sec.items.map(exBlock)))
+      : h('ol', { class: 'wv-list' }, sec.items.map(exBlock))));
+  fill(main,
+    w.notes ? workoutNotes(w.notes, w.program_week) : null,
+    exercises.length ? sections : h('p', { class: 'muted small' }, 'No exercises listed.'));
+
+  // Side: the client's comments and check-in, new bests, then replies.
+  const thread = h('ol', { class: 'wv-thread' });
+  const stripTag = (body) => body.replace(/^On “[^”]*”: /, '');
+  const drawThread = () => fill(thread, (msgs || []).map((m) => h('li', { class: 'wv-msg' + (m.sender === 'trainer' ? ' mine' : '') },
+    h('p', { class: 'wv-msg-who' }, m.sender === 'trainer' ? TRAINER_NAME : who, ' ', h('time', { datetime: m.created_at }, formatDateTime(m.created_at))),
+    h('p', {}, stripTag(m.body)))));
+  drawThread();
+  const factors = fb?.factors || [];
+  const hasFb = !!(fb && (fb.effort || factors.length || fb.factors_note || fb.comment));
+  const input = h('textarea', { rows: '2', maxlength: '3800', placeholder: `Comment for ${who}…`, 'aria-label': `Comment for ${who}` });
+  const send = h('button', { type: 'submit', class: 'btn primary small' }, 'Send');
+  const reply = msgs ? h('form', {
+    class: 'wv-reply',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      send.disabled = true;
+      const { data, error } = await sb.from('messages')
+        .insert({ client_id: c.id, sender: 'trainer', body: `On “${w.title}”: ${text}`, workout_id: w.id }).select().single();
+      send.disabled = false;
+      if (error) return toast(error.message, true);
+      input.value = '';
+      msgs.push(data);
+      drawThread();
+      if (state.overview) { state.overview.lastMsg.set(c.id, data); renderClientList(); }
+      toast(`Sent. ${who} sees it in Chat.`);
+    },
+  }, input, h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `Goes to ${who}’s chat`), send)) : null;
+  fill(side,
+    h('h3', { class: 'eyebrow' }, 'Comments'),
+    hasFb ? h('div', { class: 'wv-fb' },
+      h('p', { class: 'wv-msg-who' }, who, fb.updated_at || fb.created_at ? h('time', {}, ` ${formatDateTime(fb.updated_at || fb.created_at)}`) : null),
+      fb.effort ? h('p', { class: 'wv-effort' }, h('b', {}, `Effort ${fb.effort}/10`), ' for the whole workout') : null,
+      factors.length ? h('div', { class: 'chips' }, factors.map((k) => h('span', { class: 'chip' }, factorLabel(k)))) : null,
+      fb.factors_note ? h('p', { class: 'small' }, fb.factors_note) : null,
+      fb.comment ? h('p', { class: 'feedback-comment' }, fb.comment) : null) : null,
+    pbs.length ? h('div', { class: 'wv-pbs' },
+      h('p', { class: 'wv-msg-who' }, `🏆 ${plural(pbs.length, 'new best')}`),
+      h('ul', {}, pbs.map((m) => h('li', {}, `${state.library.find((x) => x.id === m.exercise_id)?.name || 'Lift'}: ${m.reps}RM ${kg(m.weight_kg)}`)))) : null,
+    !hasFb && !pbs.length && !msgs?.length ? h('p', { class: 'muted small' }, `${who} didn’t leave a comment on this one.`) : null,
+    thread,
+    reply);
 }
 
 // The "+ New" button: a small menu of what to create.
