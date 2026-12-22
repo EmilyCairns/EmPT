@@ -104,7 +104,6 @@
       "slug": "sit-up",
       "names": [
         "Sit-up",
-        "GHD Russian Twist",
         "Sit Up"
       ],
       "file": "sit-up.svg"
@@ -562,8 +561,7 @@
       "slug": "single-arm-db-row",
       "names": [
         "Single-arm Dumbbell Row",
-        "Dumbbell Bent Over Row",
-        "KB row"
+        "Dumbbell Bent Over Row"
       ],
       "file": "single-arm-db-row.svg"
     },
@@ -1823,6 +1821,20 @@
         "Cable Kneeling Crunch"
       ],
       "file": "cable-kneeling-crunch.svg"
+    },
+    {
+      "slug": "kb-row",
+      "names": [
+        "KB row"
+      ],
+      "file": "kb-row.svg"
+    },
+    {
+      "slug": "ghd-russian-twist",
+      "names": [
+        "GHD Russian Twist"
+      ],
+      "file": "ghd-russian-twist.svg"
     }
   ],
   "program_list": [
