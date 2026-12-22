@@ -27,6 +27,9 @@ create table if not exists public.clients (
 );
 alter table public.clients alter column email drop not null;  -- for databases created before this change
 create unique index if not exists clients_email_key on public.clients (lower(email));
+-- Set by the trainer for clients who should never see or be asked about
+-- Team wins (e.g. kids). They can't join community_members.
+alter table public.clients add column if not exists no_team_wins boolean not null default false;
 
 -- PRIVATE consult notes. Only the trainer can ever read or write these;
 -- clients have no access at all (see section 4).
@@ -823,7 +826,8 @@ create policy "community_members: read own or trainer" on public.community_membe
 drop policy if exists "community_members: join" on public.community_members;
 create policy "community_members: join" on public.community_members
   for insert to authenticated
-  with check (client_id = public.my_client_id());
+  with check (client_id = public.my_client_id()
+    and not exists (select 1 from public.clients c where c.id = client_id and c.no_team_wins));
 drop policy if exists "community_members: leave" on public.community_members;
 create policy "community_members: leave" on public.community_members
   for delete to authenticated
