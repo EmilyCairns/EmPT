@@ -1835,6 +1835,83 @@
         "GHD Russian Twist"
       ],
       "file": "ghd-russian-twist.svg"
+    },
+    {
+      "slug": "pogo-jump",
+      "names": [
+        "Pogo Jump"
+      ],
+      "file": "pogo-jump.svg"
+    },
+    {
+      "slug": "vertical-jump-stick",
+      "names": [
+        "Vertical Jump + Stick"
+      ],
+      "file": "vertical-jump-stick.svg"
+    },
+    {
+      "slug": "lateral-jump-stick",
+      "names": [
+        "Lateral Jump + Stick"
+      ],
+      "file": "lateral-jump-stick.svg"
+    },
+    {
+      "slug": "broad-jump-stick",
+      "names": [
+        "Broad Jump + Stick"
+      ],
+      "file": "broad-jump-stick.svg"
+    },
+    {
+      "slug": "three-way-reach",
+      "names": [
+        "Three-Way Reach"
+      ],
+      "file": "three-way-reach.svg"
+    },
+    {
+      "slug": "knee-to-wall",
+      "names": [
+        "Knee to Wall"
+      ],
+      "file": "knee-to-wall.svg"
+    },
+    {
+      "slug": "adductor-rockback",
+      "names": [
+        "Adductor Rockback"
+      ],
+      "file": "adductor-rockback.svg"
+    },
+    {
+      "slug": "squat-hold",
+      "names": [
+        "Squat Hold"
+      ],
+      "file": "squat-hold.svg"
+    },
+    {
+      "slug": "box-step-up",
+      "names": [
+        "Box Step Up"
+      ],
+      "file": "box-step-up.svg"
+    },
+    {
+      "slug": "single-leg-calf-raise",
+      "names": [
+        "Single Leg Calf Raise"
+      ],
+      "file": "single-leg-calf-raise.svg"
+    },
+    {
+      "slug": "sprint-stop",
+      "names": [
+        "Sprint + Stop"
+      ],
+      "file": "sprint-stop.svg"
     }
   ],
   "program_list": [
