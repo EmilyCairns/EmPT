@@ -608,6 +608,8 @@ function openClientDialog(c, { focusEmail = false } = {}) {
   const pay = state.payMethods ? h('select', {},
     h('option', { value: '' }, 'Not set'),
     PAY_METHODS.map(([key, label]) => h('option', { value: key, selected: currentPay === key || null }, label))) : null;
+  // Team wins: off for this client means they're never asked and never see it.
+  const noWins = state.community ? h('input', { type: 'checkbox', checked: c?.no_team_wins || null }) : null;
   let dlg;
   const extra = c ? h('button', {
     type: 'button',
@@ -636,10 +638,14 @@ function openClientDialog(c, { focusEmail = false } = {}) {
       field('Email (optional)', email, emailHint),
       pay ? field('How they pay (only you see this)', pay) : null,
       birthday ? field('Birthday (optional)', birthday, 'Shows on your calendar. Clients add or change it in their health form.') : null,
+      noWins ? h('div', { class: 'field' },
+        h('label', { class: 'check' }, noWins, h('span', {}, 'Leave out of Team wins')),
+        h('span', { class: 'muted small' }, 'They’re never asked about it and don’t see it, and nothing of theirs is shared. Good for kids.')) : null,
     ],
     extra,
     onSubmit: async () => {
       const row = { full_name: name.value.trim(), email: email.value.trim().toLowerCase() || null };
+      if (noWins) row.no_team_wins = noWins.checked;
       const query = c
         ? sb.from('clients').update(row).eq('id', c.id).select().single()
         : sb.from('clients').insert(row).select().single();
@@ -5113,6 +5119,8 @@ const WORKOUT_MILESTONES = [10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 7
 // Client: { member } (are they sharing?). Trainer: { members } (who is).
 // null when the database doesn't have the feed yet.
 async function loadCommunity() {
+  // Clients the trainer has left out of Team wins never see it or get asked.
+  if (!state.isTrainer && state.me?.no_team_wins) { state.community = null; return; }
   const { data, error } = await sb.from('community_members').select('client_id');
   if (error) {
     if (!isMissingTable(error)) toast(error.message, true);
@@ -5323,6 +5331,7 @@ async function renderCommunityPanel() {
   if (state.view !== 'community') return;
   renderClientList();
   const sharing = state.community ? [...state.community.members].map(clientName).sort() : [];
+  const leftOut = state.clients.filter((c) => c.no_team_wins).map((c) => c.full_name).sort();
   const saidNo = state.community ? [...state.community.saidNo].filter((id) => !state.community.members.has(id)).map(clientName).sort() : [];
   fill(ui.panel,
     h('div', { class: 'panel-head' },
@@ -5335,6 +5344,7 @@ async function renderCommunityPanel() {
       ? `Sharing: ${sharing.join(', ')}`
       : 'No clients are sharing yet. Each client is asked the next time they open the app.'),
     saidNo.length ? h('p', { class: 'muted small' }, `Chose not to share: ${saidNo.join(', ')}`) : null,
+    leftOut.length ? h('p', { class: 'muted small' }, `Left out by you (never asked): ${leftOut.join(', ')}`) : null,
     wins.length
       ? h('div', { class: 'stack' }, wins.map((w) => winCard(w)))
       : h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'No wins yet. Wins post automatically for clients who share, or post a shout-out.')));
