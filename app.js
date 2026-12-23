@@ -1166,7 +1166,7 @@ async function loadOverview() {
     sb.from('messages').select('client_id,sender,body,created_at').order('created_at', { ascending: false }).limit(1000),
     sb.from('workout_feedback').select('*'),
     sb.from('client_maxes').select('client_id,exercise_id,reps,weight_kg,tested_on,source,created_at').eq('source', 'logged').order('created_at', { ascending: false }).limit(200),
-    sb.from('programs').select('client_id,title,status,updated_at').eq('status', 'scheduled'),
+    sb.from('programs').select('client_id,title,status,ongoing,updated_at').in('status', ['scheduled', 'offered']),
   ]);
   if (wRes.error) { toast(wRes.error.message, true); state.overview = null; return; }
   const excused = new Map();
@@ -1255,7 +1255,7 @@ function activityFeed() {
   }
   // Programs a client has put on their calendar.
   for (const pr of o.programs || []) {
-    if (!pr.updated_at || pr.updated_at < since || !byId.has(pr.client_id)) continue;
+    if (pr.status !== 'scheduled' || !pr.updated_at || pr.updated_at < since || !byId.has(pr.client_id)) continue;
     items.push({ at: pr.updated_at, c: byId.get(pr.client_id), tab: 'workouts', kind: 'program', text: [' started ', h('b', {}, pr.title)] });
   }
   return items.sort((a, b) => b.at.localeCompare(a.at));
@@ -1317,8 +1317,12 @@ function clientSummary(c) {
     nextSession: (state.sessions || []).filter((x) => x.client_id === c.id && x.status === 'booked' && new Date(x.starts_at) > new Date())
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] || null,
     missed: ws.filter((w) => !w.completed_at && w.workout_date && w.workout_date < todayK && w.workout_date >= weekStart),
-    // Clients with an account but nothing planned for the coming week.
-    needsProgram: !!c.email && (!lastPlanned || lastPlanned < addDays(todayK, 6)),
+    // A program sent to them that they haven't started yet.
+    offered: o.programs.find((p) => p.client_id === c.id && p.status === 'offered') || null,
+    // Clients with an account but nothing planned for the coming week (an
+    // ongoing program has no dated workouts, and a sent one is on its way).
+    needsProgram: !!c.email && !o.programs.some((p) => p.client_id === c.id && (p.ongoing || p.status === 'offered'))
+      && (!lastPlanned || lastPlanned < addDays(todayK, 6)),
     lastPlanned,
     drafts: all.length - ws.length,
     awaitingReply: state.unread.has(c.id) || o.lastMsg.get(c.id)?.sender === 'client',
@@ -1360,6 +1364,7 @@ function clientStatus(c, s) {
   if (s.nextSession) parts.push(`session ${rel(dayKey(new Date(s.nextSession.starts_at)))}`);
   else if (s.next) parts.push(`next workout ${rel(s.next.workout_date)}`);
   else if (s.last) parts.push(`last workout ${rel(dayKey(new Date(s.last.completed_at)))}`);
+  if (s.offered) parts.push(`${s.offered.title} sent, not started`);
   if (payLabel(c.id)) parts.push(payLabel(c.id));
   const line = parts.join(' · ') || 'Nothing logged yet';
   return line.charAt(0).toUpperCase() + line.slice(1);
