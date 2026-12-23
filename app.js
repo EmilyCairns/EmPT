@@ -553,11 +553,11 @@ function autosaver(save, statusEl) {
 function renderPanel() {
   closeChat();
   flushPendingSaves();
+  ui.panel.classList.toggle('panel-wide', state.view === 'today' || state.view === 'calendar');
   if (state.view === 'library') return renderLibraryPanel();
   if (state.view === 'notices') return renderNoticesPanel();
   if (state.view === 'calendar') return renderCalendarPanel();
   if (state.view === 'community') return renderCommunityPanel();
-  ui.panel.classList.toggle('panel-wide', state.view === 'today');
   if (state.view === 'today') return renderTodayPanel();
   const c = state.clients.find((x) => x.id === state.selectedId);
   if (!c) {
@@ -4141,9 +4141,169 @@ function renderCalendarPanel() {
       h('button', { class: 'btn ghost small back', onclick: () => { state.view = 'client'; renderClientList(); renderPanel(); } }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, 'Calendar'),
-        h('p', { class: 'muted small' }, 'All booked sessions and client birthdays (✦). Clients can cancel their own sessions; you get a message in their chat when they do.'))),
+        h('p', { class: 'muted small' }, 'Sessions, birthdays (✦) and the workouts your clients did or have planned. Tap a day to see everything on it.'))),
     body);
-  renderSessions(body, { client: null, asTrainer: true });
+  state.cal.workoutsKey = null; // fetch this month's workouts fresh each visit
+  renderMonthCalendar(body);
+}
+
+// Trainer: a whole month at a time. Each day shows its sessions ("5:00 Lily"),
+// birthdays and how many workouts were done; tapping a day lists everything
+// on it beside the month (below it on a phone).
+async function renderMonthCalendar(body, { scrollToDay = false } = {}) {
+  const now = new Date();
+  if (!state.cal.month) state.cal.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (!state.cal.day) state.cal.day = dayKey(now);
+  const month = state.cal.month;
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(1 - ((first.getDay() + 6) % 7));
+  const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  if (days[35].getMonth() !== month.getMonth()) days.length = 35;
+  const from = dayKey(days[0]);
+  const to = dayKey(days[days.length - 1]);
+
+  // Workouts on the days shown (cached per month so tapping a day is instant).
+  if (state.cal.workoutsKey !== from) {
+    if (!body.childElementCount) body.append(h('p', { class: 'muted' }, 'Loading…'));
+    const { data, error } = await sb.from('workouts').select('*')
+      .gte('workout_date', from).lte('workout_date', to)
+      .eq('is_draft', false).neq('added_by', 'import');
+    if (error) toast(error.message, true);
+    state.cal.workouts = data || [];
+    state.cal.workoutsKey = from;
+  }
+  if (!body.isConnected) return;
+
+  const clientOf = (id) => state.clients.find((c) => c.id === id);
+  const nameOf = (id) => clientOf(id)?.full_name || 'Client';
+  const sessionsOn = new Map();
+  for (const x of state.sessions || []) {
+    const k = dayKey(new Date(x.starts_at));
+    if (!sessionsOn.has(k)) sessionsOn.set(k, []);
+    sessionsOn.get(k).push(x);
+  }
+  const workoutsOn = new Map();
+  for (const w of state.cal.workouts) {
+    if (!workoutsOn.has(w.workout_date)) workoutsOn.set(w.workout_date, []);
+    workoutsOn.get(w.workout_date).push(w);
+  }
+  const bdayFn = state.healthByClient ? birthdaysOn : () => [];
+  const todayK = dayKey(now);
+  const refresh = async () => { await loadSessions(); renderClientList(); if (body.isConnected) renderMonthCalendar(body); };
+  const rerender = (opts) => renderMonthCalendar(body, opts);
+  const shift = (n) => { state.cal.month = new Date(month.getFullYear(), month.getMonth() + n, 1); rerender(); };
+  const goToday = () => { state.cal.month = new Date(now.getFullYear(), now.getMonth(), 1); state.cal.day = todayK; rerender(); };
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }));
+  const shortTime = (d) => timeText(d).replace(/\s?(am|pm)$/i, '');
+
+  const cell = (d) => {
+    const k = dayKey(d);
+    const sess = sessionsOn.get(k) || [];
+    const done = (workoutsOn.get(k) || []).filter((w) => w.completed_at).length;
+    const bdays = bdayFn(k);
+    const lines = [
+      ...bdays.map((c) => h('span', { class: 'mc-line bday' }, `✦ ${firstName(c.full_name)}`)),
+      ...sess.map((x) => h('span', { class: 'mc-line session' + (x.status === 'cancelled' ? ' cancelled' : '') },
+        `${shortTime(new Date(x.starts_at))} ${firstName(nameOf(x.client_id))}`)),
+    ];
+    const shown = lines.slice(0, 3);
+    const booked = sess.filter((x) => x.status === 'booked').length;
+    return h('button', {
+      type: 'button',
+      class: 'mc-day' + (d.getMonth() !== month.getMonth() ? ' other-month' : '') + (k === todayK ? ' today' : '') + (k === state.cal.day ? ' selected' : ''),
+      'aria-pressed': String(k === state.cal.day),
+      'aria-label': [d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+        booked ? `${booked} session${booked === 1 ? '' : 's'}` : null,
+        done ? `${done} workout${done === 1 ? '' : 's'} done` : null,
+        bdays.length ? `birthday: ${bdays.map((c) => c.full_name).join(', ')}` : null].filter(Boolean).join(', '),
+      onclick: () => { state.cal.day = k; rerender({ scrollToDay: true }); },
+    },
+      h('span', { class: 'mc-num' }, String(d.getDate())),
+      h('span', { class: 'mc-lines', 'aria-hidden': 'true' }, shown, lines.length > 3 ? h('span', { class: 'mc-more' }, `+${lines.length - 3} more`) : null),
+      // Phones: dots instead of names.
+      (sess.length || bdays.length) ? h('span', { class: 'mc-dots', 'aria-hidden': 'true' },
+        bdays.length ? h('span', { class: 'mc-bday' }, '✦') : null,
+        sess.slice(0, 3).map((x) => h('span', { class: 'cal-dot' + (x.status === 'cancelled' ? ' cancelled' : '') }))) : null,
+      done ? h('span', { class: 'mc-done', 'aria-hidden': 'true' }, `✓ ${done}`) : null);
+  };
+
+  // The selected day.
+  const k = state.cal.day;
+  const daySess = (sessionsOn.get(k) || []).slice().sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const dayWorkouts = (workoutsOn.get(k) || []).slice().sort((a, b) => nameOf(a.client_id).localeCompare(nameOf(b.client_id)));
+  const didIt = dayWorkouts.filter((w) => w.completed_at).sort((a, b) => a.completed_at.localeCompare(b.completed_at));
+  const notDone = dayWorkouts.filter((w) => !w.completed_at);
+  const dayBdays = bdayFn(k);
+  const actionsFor = (x) => x.status !== 'booked'
+    ? [['Delete', () => deleteSession(x, refresh), 'ghost small danger-text']]
+    : [['Edit', () => openSessionDialog(x, { onSaved: refresh })],
+       ['Cancel', () => openCancelDialog(x, { asTrainer: true, onDone: refresh })],
+       ['Delete', () => deleteSession(x, refresh), 'ghost small danger-text']];
+  const goToClient = (c, workoutId = null) => { flushPendingSaves(); state.view = 'client'; state.selectedId = c.id; state.tab = 'workouts'; state.focusWorkout = workoutId; renderClientList(); renderPanel(); };
+  const workoutRow = (w) => {
+    const c = clientOf(w.client_id);
+    const n = Array.isArray(w.exercises) ? w.exercises.filter((e) => e.group !== 'W').length : 0;
+    const detail = w.completed_at
+      ? `✓ Done ${timeText(new Date(w.completed_at))}`
+      : k < todayK ? 'Not done' : 'Planned';
+    return h('li', {},
+      h('button', {
+        type: 'button',
+        class: 'mc-workout' + (w.completed_at ? ' done' : k < todayK ? ' missed' : ''),
+        onclick: () => (!c ? null : w.completed_at ? openWorkoutViewer(w, c, { onOpenClient: () => goToClient(c, w.id) }) : goToClient(c, w.id)),
+      },
+        h('b', {}, c ? c.full_name : 'Client'),
+        h('span', {}, [w.title, n ? `${n} exercise${n === 1 ? '' : 's'}` : null, detail].filter(Boolean).join(' · '))));
+  };
+  const dayLabel = dateOf(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayPanel = h('section', { class: 'mc-panel', 'aria-label': dayLabel },
+    h('div', { class: 'row-between' },
+      h('h3', {}, dayLabel),
+      h('button', { class: 'btn small', onclick: () => openSessionDialog(null, { onSaved: refresh }) }, '+ Book')),
+    dayBdays.length ? h('ul', { class: 'bday-list today-bdays' }, dayBdays.map((c) => h('li', {}, h('b', {}, `${firstName(c.full_name)}’s birthday`), ` · turns ${turnsOn(state.healthByClient.get(c.id).birthday, k)}`))) : null,
+    h('p', { class: 'eyebrow' }, 'Sessions'),
+    daySess.length
+      ? h('div', { class: 'stack' }, daySess.map((x) => sessionCard(x, { who: nameOf(x.client_id), actions: actionsFor(x) })))
+      : h('p', { class: 'muted small' }, 'No sessions.'),
+    h('p', { class: 'eyebrow' }, k > todayK ? 'Workouts planned' : 'Workouts done'),
+    (k > todayK ? notDone : didIt).length
+      ? h('ul', { class: 'mc-workouts' }, (k > todayK ? notDone : didIt).map(workoutRow))
+      : h('p', { class: 'muted small' }, k > todayK ? 'No workouts planned yet.' : 'Nobody logged a workout.'),
+    k <= todayK && notDone.length ? [
+      h('p', { class: 'eyebrow' }, k === todayK ? 'Still to do today' : 'Planned but not done'),
+      h('ul', { class: 'mc-workouts' }, notDone.map(workoutRow)),
+    ] : null);
+
+  const monthDays = Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, i) => dayKey(new Date(month.getFullYear(), month.getMonth(), i + 1)));
+  const monthBdays = state.healthByClient ? monthDays.flatMap((d) => bdayFn(d).map((c) => ({ c, d }))) : [];
+  fill(body,
+    h('div', { class: 'mc-wrap' },
+      h('div', { class: 'month-cal' },
+        h('div', { class: 'mc-head' },
+          h('div', { class: 'mc-nav' },
+            h('button', { type: 'button', class: 'btn icon', 'aria-label': 'Previous month', onclick: () => shift(-1) }, '‹'),
+            h('h3', {}, month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+            h('button', { type: 'button', class: 'btn icon', 'aria-label': 'Next month', onclick: () => shift(1) }, '›')),
+          h('div', { class: 'actions' },
+            h('button', { type: 'button', class: 'btn ghost small', onclick: goToday }, 'Today'),
+            h('button', { class: 'btn primary small', onclick: () => openSessionDialog(null, { onSaved: refresh }) }, '+ Book session'))),
+        h('div', { class: 'mc-grid', role: 'grid' },
+          weekdays.map((w) => h('span', { class: 'cal-weekday', 'aria-hidden': 'true' }, w)),
+          days.map(cell)),
+        h('p', { class: 'muted small mc-key' }, '✦ birthday · ✓ workouts done · struck through = cancelled')),
+      dayPanel),
+    h('section', { class: 'month-bdays' },
+      h('h3', {}, `Birthdays in ${month.toLocaleDateString(undefined, { month: 'long' })}`),
+      monthBdays.length
+        ? h('ul', { class: 'bday-list' }, monthBdays.map(({ c, d }) => h('li', {},
+            h('span', { class: 'bday-date' }, dateOf(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })),
+            h('b', {}, c.full_name),
+            ` turns ${turnsOn(state.healthByClient.get(c.id).birthday, d)}`)))
+        : h('p', { class: 'muted small' }, state.healthByClient ? 'No client birthdays this month.' : '')));
+  // When the day's list sits under the month (phones, narrow windows), bring it into view.
+  const grid = body.querySelector('.month-cal');
+  if (scrollToDay && grid && dayPanel.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom) dayPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ---------------------------------------------------------------------------
