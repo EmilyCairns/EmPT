@@ -650,6 +650,7 @@ function openClientDialog(c, { focusEmail = false } = {}) {
     h('option', { value: '' }, 'Not set'),
     PAY_METHODS.map(([key, label]) => h('option', { value: key, selected: currentPay === key || null }, label))) : null;
   // Team wins: off for this client means they're never asked and never see it.
+  const period = h('input', { type: 'checkbox', checked: c ? c.show_period !== false || null : true });
   const noWins = state.community ? h('input', { type: 'checkbox', checked: c?.no_team_wins || null }) : null;
   let dlg;
   const extra = c ? h('button', {
@@ -680,6 +681,9 @@ function openClientDialog(c, { focusEmail = false } = {}) {
       extraEmail ? field('Second login (optional)', extraEmail, 'Someone else who can sign in to this account, e.g. a parent. They see and can do everything the client can, including their chat with you.') : null,
       pay ? field('How they pay (only you see this)', pay) : null,
       birthday ? field('Birthday (optional)', birthday, 'Shows on your calendar. Clients add or change it in their health form.') : null,
+      h('div', { class: 'field' },
+        h('label', { class: 'check' }, period, h('span', {}, 'Show “On my period” in their check-in')),
+        h('span', { class: 'muted small' }, 'Untick for clients it doesn’t apply to.')),
       noWins ? h('div', { class: 'field' },
         h('label', { class: 'check' }, noWins, h('span', {}, 'Leave out of Team wins')),
         h('span', { class: 'muted small' }, 'They’re never asked about it and don’t see it, and nothing of theirs is shared. Good for kids.')) : null,
@@ -688,6 +692,7 @@ function openClientDialog(c, { focusEmail = false } = {}) {
     onSubmit: async () => {
       const row = { full_name: name.value.trim(), email: email.value.trim().toLowerCase() || null };
       if (noWins) row.no_team_wins = noWins.checked;
+      row.show_period = period.checked;
       const query = c
         ? sb.from('clients').update(row).eq('id', c.id).select().single()
         : sb.from('clients').insert(row).select().single();
@@ -4163,7 +4168,8 @@ const factorLabel = (key) => FACTORS.find(([k]) => k === key)?.[1] || key;
 
 function openCheckinDialog(w, { clientId, existing, includeComment = false, onDone }) {
   const chosen = new Set(existing?.factors || []);
-  const chips = FACTORS.map(([key, label]) => {
+  const showPeriod = (state.isTrainer ? state.clients.find((k) => k.id === clientId) : state.me)?.show_period !== false;
+  const chips = FACTORS.filter(([key]) => key !== 'period' || showPeriod || chosen.has(key)).map(([key, label]) => {
     const chip = h('button', {
       type: 'button',
       class: 'chip-toggle',

@@ -40,6 +40,9 @@ create index if not exists client_logins_client_idx on public.client_logins (cli
 -- Set by the trainer for clients who should never see or be asked about
 -- Team wins (e.g. kids). They can't join community_members.
 alter table public.clients add column if not exists no_team_wins boolean not null default false;
+-- Whether "On my period" is offered in their after-workout check-in (the
+-- trainer turns it off in Edit client, e.g. for male clients).
+alter table public.clients add column if not exists show_period boolean not null default true;
 
 -- PRIVATE consult notes. Only the trainer can ever read or write these;
 -- clients have no access at all (see section 4).
