@@ -157,6 +157,9 @@
   --dialog-width-wide: 720px; /* Workout editor */
   --dialog-width-view: 1000px; /* Trainer's window for one finished workout */
   --comments-width: 300px;   /* Comments column in that window */
+  --month-cell-height: 104px; /* A day in the trainer's month calendar */
+  --day-panel-width: 300px;   /* The selected day beside that month */
+  --month-min-width: 520px;   /* Narrower than this, the day goes under the month */
   --chat-max-height: 560px;
   /* Phone/desktop switch-over is 760px, written directly in styles.css
      (CSS can't use a variable in a media query). */

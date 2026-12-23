@@ -539,6 +539,76 @@ input[type="checkbox"], input[type="radio"] {
 .cal-dot.cancelled { background: transparent; border: var(--border-width) solid var(--color-text-muted); }
 .cal-day-list .eyebrow { margin-bottom: var(--space-3); }
 
+/* ---- Trainer month calendar --------------------------------------------- */
+.mc-wrap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.month-cal { flex: 999 1 0; min-width: min(100%, var(--month-min-width)); padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-cards); background: var(--color-surface); }
+.mc-panel { flex: 1 1 var(--day-panel-width); max-width: 100%; padding: var(--space-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-cards); background: var(--color-surface); scroll-margin-top: calc(var(--topbar-height) + var(--space-4)); }
+@media (min-width: 760px) {
+  .mc-panel { position: sticky; top: calc(var(--topbar-height) + var(--space-4)); max-height: calc(100vh - var(--topbar-height) - var(--space-8)); overflow-y: auto; }
+}
+.mc-panel h3 { margin: 0; }
+.mc-panel .session .eyebrow { display: none; }
+.mc-panel .session { padding: var(--space-4); }
+.mc-panel .session .row-between { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.mc-panel .session h4 { font-size: var(--text-subheading); }
+.mc-panel .session .actions { justify-content: flex-start; }
+.mc-panel .eyebrow { margin: var(--space-5) 0 var(--space-2); }
+.mc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.mc-nav { display: flex; align-items: center; gap: var(--space-2); }
+.mc-nav h3 { min-width: 10ch; margin: 0; text-align: center; }
+.mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: var(--border-width) solid var(--color-border); border-left: var(--border-width) solid var(--color-border); }
+.mc-grid .cal-weekday { padding: var(--space-2) 0; border-right: var(--border-width) solid var(--color-border); border-bottom: var(--border-width) solid var(--color-border); }
+.mc-day {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--month-cell-height);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border: 0;
+  border-right: var(--border-width) solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.mc-day:hover { background: var(--color-surface-raised); }
+.mc-day.other-month { background: var(--color-surface-raised); color: var(--color-text-muted); }
+.mc-day.selected { outline: var(--border-width-strong) solid var(--color-accent); outline-offset: calc(var(--border-width-strong) * -1); }
+.mc-day:focus-visible { outline: var(--border-width-strong) solid var(--color-focus); outline-offset: calc(var(--border-width-strong) * -1); }
+.mc-num { align-self: flex-start; min-width: var(--space-6); font-weight: var(--weight-semibold); text-align: center; }
+.mc-day.today .mc-num { border-radius: var(--radius-pills); background: var(--color-accent); color: var(--color-on-accent); }
+.mc-lines { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.mc-line { overflow: hidden; padding: 0 var(--space-1); border-left: var(--border-width-strong) solid var(--color-accent); border-radius: var(--radius-nav); background: var(--color-session-bg); color: var(--color-session-text); font-size: var(--text-eyebrow); line-height: var(--leading-eyebrow); overflow-wrap: anywhere; }
+.mc-line.cancelled { border-left-color: var(--color-input-border); background: transparent; color: var(--color-text-muted); text-decoration: line-through; }
+.mc-line.bday { border-left: 0; background: transparent; color: var(--color-accent-text); font-weight: var(--weight-semibold); }
+.mc-more { color: var(--color-text-muted); font-size: var(--text-eyebrow); }
+.mc-done { margin-top: auto; color: var(--color-text-muted); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); }
+.mc-dots { display: none; }
+.mc-bday { color: var(--color-accent-text); font-size: var(--text-eyebrow); line-height: var(--leading-tight); }
+.mc-key { margin: var(--space-3) 0 0; }
+.mc-workouts { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.mc-workout { appearance: none; display: flex; flex-direction: column; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-left: var(--space-1) solid var(--color-accent); border-radius: var(--radius-nav); background: var(--color-surface-raised); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.mc-workout:hover { background: var(--color-accent-wash); }
+.mc-workout:focus-visible { outline: var(--border-width-strong) solid var(--color-focus); outline-offset: var(--border-width-strong); }
+.mc-workout b { font-weight: var(--weight-semibold); }
+.mc-workout span { color: var(--color-text-muted); font-size: var(--text-body-sm); }
+.mc-workout.missed { border-left-style: dashed; border-left-color: var(--color-input-border); }
+/* Phones: small square days with dots; the selected day's list goes below. */
+@media (max-width: 760px) {
+  .month-cal { padding: var(--space-3); }
+  .mc-day { align-items: center; min-height: var(--control-height); padding: var(--space-1) 0; }
+  .mc-num { align-self: center; }
+  .mc-lines { display: none; }
+  .mc-dots { display: flex; align-items: center; gap: var(--space-1); }
+  .mc-done { margin-top: 0; }
+}
+
 /* ---- Client Home ------------------------------------------------------ */
 
 /* Client Home: one standout Today card; everything else sits flat on the
