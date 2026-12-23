@@ -382,15 +382,18 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------------------------------------------------------------------------
 
 async function loadClients() {
-  const [{ data, error }, pay] = await Promise.all([
+  const [{ data, error }, pay, logins] = await Promise.all([
     sb.from('clients').select('*').order('full_name'),
     // How each client pays. Stored with the private consult notes, so only
     // the trainer can ever read it. null = that column isn't in the database yet.
     sb.from('client_notes').select('client_id,payment_method,health_seen_at'),
+    // Extra logins (e.g. a parent's email). null = that table isn't there yet.
+    sb.from('client_logins').select('client_id,email'),
   ]);
   if (error) { toast(error.message, true); return; }
   state.clients = data;
   state.payMethods = pay.error ? null : new Map(pay.data.map((r) => [r.client_id, r.payment_method]));
+  state.extraLogins = logins.error ? null : new Map(logins.data.map((r) => [r.client_id, r.email]));
   state.healthSeen = pay.error ? new Map() : new Map(pay.data.map((r) => [r.client_id, r.health_seen_at]));
 }
 
@@ -616,7 +619,7 @@ function renderPanel() {
       }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, c.full_name),
-        h('p', { class: 'muted small' }, [c.email || 'No account yet', seenText(c), payLabel(c.id)].filter(Boolean).join(' · ')),
+        h('p', { class: 'muted small' }, [c.email || 'No account yet', state.extraLogins?.get(c.id) ? `also ${state.extraLogins.get(c.id)}` : null, seenText(c), payLabel(c.id)].filter(Boolean).join(' · ')),
         clientStreakLine(c),
         clientSummaryLine(c)),
       h('button', { class: 'btn ghost small', onclick: () => openClientDialog(c) }, 'Edit client')),
@@ -638,6 +641,8 @@ function renderPanel() {
 function openClientDialog(c, { focusEmail = false } = {}) {
   const name = h('input', { required: true, maxlength: '100', value: c?.full_name || '', autocomplete: 'off' });
   const email = h('input', { type: 'email', value: c?.email || '', autocomplete: 'off', placeholder: 'Add now or later' });
+  const currentExtra = c ? state.extraLogins?.get(c.id) || '' : '';
+  const extraEmail = state.extraLogins ? h('input', { type: 'email', value: currentExtra, autocomplete: 'off', placeholder: 'e.g. a parent’s email' }) : null;
   const currentPay = c ? state.payMethods?.get(c.id) || '' : '';
   const currentBirthday = c ? state.healthByClient?.get(c.id)?.birthday || '' : '';
   const birthday = state.healthByClient ? h('input', { type: 'date', value: currentBirthday, min: '1900-01-01', max: today() }) : null;
@@ -672,6 +677,7 @@ function openClientDialog(c, { focusEmail = false } = {}) {
     fields: [
       field('Full name', name),
       field('Email (optional)', email, emailHint),
+      extraEmail ? field('Second login (optional)', extraEmail, 'Someone else who can sign in to this account, e.g. a parent. They see and can do everything the client can, including their chat with you.') : null,
       pay ? field('How they pay (only you see this)', pay) : null,
       birthday ? field('Birthday (optional)', birthday, 'Shows on your calendar. Clients add or change it in their health form.') : null,
       noWins ? h('div', { class: 'field' },
@@ -687,6 +693,19 @@ function openClientDialog(c, { focusEmail = false } = {}) {
         : sb.from('clients').insert(row).select().single();
       const { data, error } = await query;
       if (error) return error.code === '23505' ? 'A client with that email already exists.' : error.message;
+      const extraValue = extraEmail ? extraEmail.value.trim().toLowerCase() : currentExtra;
+      if (extraEmail && extraValue !== currentExtra) {
+        if (extraValue && extraValue === row.email) return 'The second login needs a different email.';
+        if (currentExtra) {
+          const { error: delErr } = await sb.from('client_logins').delete().eq('email', currentExtra);
+          if (delErr) toast(`Saved, but the second login didn't change: ${delErr.message}`, true);
+        }
+        if (extraValue) {
+          const taken = state.clients.some((k) => (k.email || '').toLowerCase() === extraValue);
+          const { error: insErr } = taken ? { error: { message: 'another client already uses that email' } } : await sb.from('client_logins').insert({ email: extraValue, client_id: data.id });
+          if (insErr) toast(`Saved, but the second login didn't save: ${insErr.code === '23505' ? 'that email is already a login for another client' : insErr.message}`, true);
+        }
+      }
       const payValue = pay?.value || null;
       if (pay && payValue !== (state.payMethods.get(data.id) || null)) {
         const { error: payError } = await sb.from('client_notes').upsert({ client_id: data.id, payment_method: payValue });

@@ -27,6 +27,16 @@ create table if not exists public.clients (
 );
 alter table public.clients alter column email drop not null;  -- for databases created before this change
 create unique index if not exists clients_email_key on public.clients (lower(email));
+
+-- Extra emails that sign in to a client's account, e.g. a parent of a young
+-- client. They see and do exactly what the client can (it's the same account).
+-- Only the trainer can read or change this list (see section 4).
+create table if not exists public.client_logins (
+  email      text primary key check (email = lower(email) and email like '%@%'),
+  client_id  uuid not null references public.clients (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists client_logins_client_idx on public.client_logins (client_id);
 -- Set by the trainer for clients who should never see or be asked about
 -- Team wins (e.g. kids). They can't join community_members.
 alter table public.clients add column if not exists no_team_wins boolean not null default false;
@@ -308,13 +318,16 @@ as $$
   );
 $$;
 
--- The client record belonging to the signed-in user (null if none).
+-- The client record belonging to the signed-in user (null if none): their
+-- own email, or an extra login (client_logins) such as a parent's.
 create or replace function public.my_client_id()
 returns uuid
 language sql stable security definer set search_path = ''
 as $$
-  select c.id from public.clients c
-  where lower(c.email) = lower(coalesce(auth.jwt() ->> 'email', ''));
+  select coalesce(
+    (select c.id from public.clients c where lower(c.email) = lower(coalesce(auth.jwt() ->> 'email', ''))),
+    (select l.client_id from public.client_logins l where l.email = lower(coalesce(auth.jwt() ->> 'email', '')))
+  );
 $$;
 
 -- Lets a client (or the trainer) tick a workout off as done / not done,
@@ -768,7 +781,8 @@ language plpgsql security definer set search_path = ''
 as $$
 begin
   if not exists (select 1 from public.trainers where lower(email) = lower(new.email))
-     and not exists (select 1 from public.clients where lower(email) = lower(new.email)) then
+     and not exists (select 1 from public.clients where lower(email) = lower(new.email))
+     and not exists (select 1 from public.client_logins where email = lower(new.email)) then
     raise exception 'This email has not been invited to EmPT';
   end if;
   return new;
@@ -787,6 +801,11 @@ alter table public.clients  enable row level security;
 alter table public.workouts enable row level security;
 alter table public.messages enable row level security;
 alter table public.client_notes enable row level security;
+alter table public.client_logins enable row level security;
+drop policy if exists "client_logins: trainer only" on public.client_logins;
+create policy "client_logins: trainer only" on public.client_logins
+  for all to authenticated using (public.is_trainer()) with check (public.is_trainer());
+grant select, insert, update, delete on public.client_logins to authenticated;
 alter table public.exercises enable row level security;
 alter table public.client_maxes enable row level security;
 alter table public.set_logs enable row level security;
