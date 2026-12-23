@@ -45,6 +45,9 @@ create table if not exists public.client_notes (
 -- How the client pays (private to the trainer, like the rest of this table).
 alter table public.client_notes add column if not exists payment_method text
   check (payment_method in ('ezidebit', 'stripe', 'transfer', 'other'));
+-- When the trainer last said "Okay, got it" to the client's health-check
+-- warning. It shows again only if the client changes their health form after this.
+alter table public.client_notes add column if not exists health_seen_at timestamptz;
 
 -- Workouts. "exercises" is a list of objects with string values:
 -- { name, exercise_id, sets, reps, pct, rm, load, rest, notes }

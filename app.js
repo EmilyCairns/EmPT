@@ -386,11 +386,12 @@ async function loadClients() {
     sb.from('clients').select('*').order('full_name'),
     // How each client pays. Stored with the private consult notes, so only
     // the trainer can ever read it. null = that column isn't in the database yet.
-    sb.from('client_notes').select('client_id,payment_method'),
+    sb.from('client_notes').select('client_id,payment_method,health_seen_at'),
   ]);
   if (error) { toast(error.message, true); return; }
   state.clients = data;
   state.payMethods = pay.error ? null : new Map(pay.data.map((r) => [r.client_id, r.payment_method]));
+  state.healthSeen = pay.error ? new Map() : new Map(pay.data.map((r) => [r.client_id, r.health_seen_at]));
 }
 
 // How a client pays (trainer only). Keys are stored; labels can change.
@@ -445,12 +446,10 @@ function renderTrainerApp() {
           type: 'search', placeholder: 'Search clients', 'aria-label': 'Search clients', value: state.clientQuery || '',
           oninput: (e) => { state.clientQuery = e.target.value; renderClientList(); },
         }),
-        h('select', {
-          'aria-label': 'Sort clients',
-          onchange: (e) => { remember('client-sort', e.target.value); renderClientList(); },
-        },
-          h('option', { value: 'az', selected: (remember('client-sort') || 'az') === 'az' || null }, 'A–Z'),
-          h('option', { value: 'attention', selected: remember('client-sort') === 'attention' || null }, 'Needs you first'))),
+        ui.clientFilter = h('select', {
+          'aria-label': 'Show clients',
+          onchange: (e) => { remember('client-filter', e.target.value); renderClientList(); },
+        })),
       ui.list),
     ui.panel);
   ui.trainerNav = h('nav', { class: 'bottom-nav trainer-nav', 'aria-label': 'Pages' });
@@ -498,16 +497,25 @@ function renderClientList() {
     ui.list.replaceChildren(h('p', { class: 'muted pad' }, 'No clients yet. Tap "+ New client" to start their consult notes.'));
     return;
   }
-  // Search and sort (the sort is remembered on this device).
+  // Which clients show (remembered on this device). A search looks through everyone.
   const q = (state.clientQuery || '').trim().toLowerCase();
-  const sort = remember('client-sort') || 'az';
-  const rows = state.clients
-    .filter((c) => !q || c.full_name.toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q))
-    .map((c) => {
-      const s = clientSummary(c);
-      return { c, s, attention: clientAttention(c, s) };
-    });
-  if (sort === 'attention') rows.sort((a, b) => b.attention.length - a.attention.length || a.c.full_name.localeCompare(b.c.full_name));
+  const all = state.clients.map((c) => {
+    const s = clientSummary(c);
+    return { c, s, attention: clientAttention(c, s) };
+  });
+  const FILTERS = [
+    ['active', 'Active', (r) => clientStage(r.c) === 'active'],
+    ['attention', 'Needs you', (r) => r.attention.length > 0],
+    ['new', 'Not opened yet', (r) => clientStage(r.c) === 'new'],
+    ['none', 'No app login', (r) => clientStage(r.c) === 'none'],
+    ['all', 'All clients', () => true],
+  ];
+  let filter = remember('client-filter') || 'active';
+  if (!FILTERS.some(([k]) => k === filter)) filter = 'active';
+  if (ui.clientFilter) fill(ui.clientFilter, FILTERS.map(([k, label, test]) => h('option', { value: k, selected: k === filter || null }, `${label} (${all.filter(test).length})`)));
+  const test = FILTERS.find(([k]) => k === filter)[2];
+  const rows = all.filter((r) => (q ? r.c.full_name.toLowerCase().includes(q) || (r.c.email || '').toLowerCase().includes(q) : test(r)));
+  if (filter === 'attention' && !q) rows.sort((a, b) => b.attention.length - a.attention.length || a.c.full_name.localeCompare(b.c.full_name));
   ui.list.replaceChildren(...(rows.length ? rows.map(({ c, s, attention }) =>
     h('button', {
       class: 'client-item' + (c.id === state.selectedId ? ' active' : ''),
@@ -515,7 +523,13 @@ function renderClientList() {
     },
       h('span', { class: 'client-name' }, c.full_name, state.unread.has(c.id) ? h('span', { class: 'dot', title: 'New message' }) : null),
       h('span', { class: 'muted small' }, clientStatus(c, s)),
-      clientFlags(c, s, attention))) : [h('p', { class: 'muted pad' }, `No clients match "${state.clientQuery}".`)]));
+      clientFlags(c, s, attention))) : [h('p', { class: 'muted pad' }, q ? `No clients match "${state.clientQuery}".` : filter === 'attention' ? 'Nobody needs you right now.' : 'No clients here.')]));
+}
+
+// active: has opened the app · new: has a login but hasn't opened it · none: no login.
+function clientStage(c) {
+  if (!c.email) return 'none';
+  return c.last_seen_at === null ? 'new' : 'active';
 }
 
 // Small terracotta notes under a client's name.
@@ -732,6 +746,36 @@ const HEALTH_TEXT = [
 ];
 const screeningYes = (hr) => SCREENING.filter(([k]) => hr?.screening?.[k] === true);
 const healthFlag = (hr) => (hr?.screening_flag ?? null) ?? screeningYes(hr).length > 0;
+// The trainer said "Okay, got it" after the client last changed their form.
+const healthSeen = (clientId, hr) => {
+  const seen = state.healthSeen?.get(clientId);
+  return !!seen && new Date(seen) >= new Date(hr?.updated_at || hr?.completed_at || 0);
+};
+
+// A client's health-check warning, shown until the trainer says they've seen it.
+function openHealthCheck(c, onDone = () => {}) {
+  const hr = state.healthByClient?.get(c.id);
+  const yes = screeningYes(hr);
+  openDialog({
+    title: `${firstName(c.full_name)}’s health check`,
+    submitLabel: 'Okay, got it',
+    cancelLabel: 'Not now',
+    fields: [
+      h('p', {}, yes.length ? `${firstName(c.full_name)} answered yes to:` : `${firstName(c.full_name)}’s health form needs a check.`),
+      yes.length ? h('ul', {}, yes.map(([, q]) => h('li', {}, q))) : null,
+      h('p', { class: 'muted small' }, 'APSS: they should get clearance from their GP or an allied health professional before training. Once you tap Okay, this stops showing as a reminder. It comes back only if they change their health form.'),
+    ],
+    extra: h('button', { type: 'button', class: 'btn ghost small', onclick: (e) => { e.target.closest('dialog').close(); state.view = 'client'; state.selectedId = c.id; state.tab = 'notes'; renderClientList(); renderPanel(); } }, 'See their health form'),
+    onSubmit: async () => {
+      const at = new Date().toISOString();
+      const { error } = await sb.from('client_notes').upsert({ client_id: c.id, health_seen_at: at });
+      if (error) return error.message;
+      state.healthSeen?.set(c.id, at);
+      renderClientList();
+      onDone();
+    },
+  });
+}
 
 // Is `key` (YYYY-MM-DD) their birthday? 29 February birthdays are
 // celebrated on 28 February in other years.
@@ -768,7 +812,7 @@ async function loadMyHealth() {
 
 // Trainer: birthdays and screening flags for every client.
 async function loadHealthSummary() {
-  const { data, error } = await sb.from('client_health').select('client_id,birthday,screening,screening_flag,completed_at');
+  const { data, error } = await sb.from('client_health').select('client_id,birthday,screening,screening_flag,completed_at,updated_at');
   if (error) {
     if (!isMissingTable(error)) toast(error.message, true);
     state.healthByClient = null;
@@ -908,7 +952,10 @@ function healthCard(c, hr) {
       ? h('div', { class: 'callout health-flag' }, h('div', {},
           h('p', { class: 'eyebrow' }, `Screening: yes to ${yes.length} question${yes.length === 1 ? '' : 's'}`),
           h('ul', {}, yes.map(([, q]) => h('li', {}, q))),
-          h('p', { class: 'small' }, 'APSS: they should get clearance from their GP or an allied health professional before training.')))
+          h('p', { class: 'small' }, 'APSS: they should get clearance from their GP or an allied health professional before training.'),
+          healthSeen(c.id, hr)
+            ? h('p', { class: 'muted small' }, `You marked this as seen on ${formatDate(dayKey(new Date(state.healthSeen.get(c.id))))}.`)
+            : h('button', { type: 'button', class: 'btn small', onclick: () => openHealthCheck(c, () => renderPanel()) }, 'Okay, got it')))
       : h('p', { class: 'small' }, `Screening: no to all ${SCREENING.length} questions.`),
     h('dl', { class: 'health-list' },
       row('Birthday', bday),
@@ -1256,7 +1303,7 @@ function clientSummary(c) {
     lastPlanned,
     drafts: all.length - ws.length,
     awaitingReply: state.unread.has(c.id) || o.lastMsg.get(c.id)?.sender === 'client',
-    health: !!(hr?.completed_at && healthFlag(hr)),
+    health: !!(hr?.completed_at && healthFlag(hr) && !healthSeen(c.id, hr)),
     birthday: hr?.birthday || null,
     nextBirthday,
   };
@@ -1267,7 +1314,7 @@ function clientAttention(c, s) {
   if (!s) return [];
   return [
     s.awaitingReply ? ['Awaiting your reply', 'chat'] : null,
-    s.health ? ['Health check: needs GP clearance', 'notes'] : null,
+    s.health ? ['Health check: needs GP clearance', 'health'] : null,
     s.missed.length ? [`Missed ${plural(s.missed.length, 'workout')} this week`, 'workouts'] : null,
     s.needsProgram ? [s.lastPlanned ? `Plan ends ${dayShort(s.lastPlanned)}` : 'Needs a program', 'workouts'] : null,
     s.drafts ? [`${plural(s.drafts, 'draft')} to publish`, 'workouts'] : null,
@@ -1349,6 +1396,7 @@ async function renderTodayPanel() {
   // A finished workout in the activity feed opens in its own window; its
   // "<name>'s page" button goes to it on their Workouts tab.
   const open = (c, tab, workoutId = null) => {
+    if (tab === 'health') return openHealthCheck(c, () => renderPanel());
     const w = workoutId && state.overview?.workouts.find((x) => x.id === workoutId);
     if (w) return openWorkoutViewer(w, c, { onOpenClient: () => goTo(c, 'workouts', workoutId) });
     return goTo(c, tab);
