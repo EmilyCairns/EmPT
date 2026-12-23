@@ -1355,6 +1355,8 @@ async function renderTodayPanel() {
   };
   const clients = state.clients;
   const summaries = new Map(clients.map((c) => [c.id, clientSummary(c)]));
+  const live = state.lifting ? await unfinishedLiveSession() : null;
+  if (state.view !== 'today') return;
 
   // Today: sessions and birthdays.
   const sessionsToday = (state.sessions || []).filter((x) => x.status === 'booked' && dayKey(new Date(x.starts_at)) === todayK)
@@ -1442,6 +1444,13 @@ async function renderTodayPanel() {
         h('p', { class: 'muted small' }, dateOf(todayK).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })))),
     fill(layout,
     h('div', { class: 'home today-panel' },
+      state.lifting ? h('div', { class: 'log-start' },
+        live ? h('div', { class: 'callout live-continue' },
+          h('div', {},
+            h('p', { class: 'eyebrow' }, 'Session not finished'),
+            h('p', {}, h('b', {}, live.c.full_name), ` · ${live.w.title}`)),
+          h('button', { class: 'btn primary small', onclick: () => startLiveSession(live.c, live.w) }, 'Continue')) : null,
+        h('button', { class: 'btn primary block', onclick: () => openClientChooser({ onPick: (c) => startLiveSession(c) }) }, '+ Log a session')) : null,
       h('div', { class: 'find-wrap' }, find, results),
       homeSection('Today', state.sessions ? h('button', { class: 'btn ghost small', onclick: () => openDay(todayK) }, 'Calendar') : null, 'sun',
         todayRows.length ? h('ul', { class: 'home-list' }, todayRows) : h('p', { class: 'muted small' }, 'No sessions or birthdays today.'),
@@ -2250,7 +2259,7 @@ async function renderClientProgramTab(body) {
 }
 
 // Search the exercise library and pick one (shown on top of any open dialog).
-function openExercisePicker(onPick, { title = 'Add an exercise', libraryOnly = false } = {}) {
+function openExercisePicker(onPick, { title = 'Add an exercise', libraryOnly = false, addToLibrary = false } = {}) {
   const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', autocomplete: 'off' });
   const list = h('div', { class: 'picker-list' });
   const draw = () => {
@@ -2261,8 +2270,17 @@ function openExercisePicker(onPick, { title = 'Add an exercise', libraryOnly = f
     const typed = search.value.trim().replace(/\s+/g, ' ').slice(0, 100);
     const addNew = !libraryOnly && typed && !items.some((x) => libKey(x.name) === libKey(typed))
       ? h('div', { class: 'picker-new' },
-          h('button', { type: 'button', class: 'btn small', onclick: () => { dlg.close(); onPick({ id: '', name: typed }); } }, `+ Add “${typed}”`),
-          h('p', { class: 'muted small' }, items.length
+          h('button', { type: 'button', class: 'btn small', onclick: async () => {
+            if (addToLibrary) {
+              const { data, error } = await sb.from('exercises').insert({ name: typed }).select().single();
+              if (error) return toast(error.message, true);
+              state.library.push(data);
+              dlg.close();
+              return onPick(data);
+            }
+            dlg.close(); onPick({ id: '', name: typed });
+          } }, `+ Add “${typed}”`),
+          addToLibrary ? h('p', { class: 'muted small' }, 'It goes in your exercise library too. Add a picture and details there later.') : h('p', { class: 'muted small' }, items.length
             ? `Not the one? Add it as a new exercise. ${TRAINER_NAME} will check it and add it to the library.`
             : `It’s not in the library yet. Add it and log it as usual; ${TRAINER_NAME} will check it and add it to the library.`))
       : null;
@@ -3070,6 +3088,211 @@ function openLogDialog(w, { clientId, maxes, logs, feedback = null, asTrainer, o
       } else onSaved();
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Trainer: log a session live. Pick a client, then add each exercise as you
+// go and type in the sets. It saves as you go (as a draft the client can't
+// see yet); Finish publishes it as done today, so the client sees the
+// workout and every set on their calendar and in their lift history.
+// ---------------------------------------------------------------------------
+
+const LIVE_KEY = 'live-session';
+
+function openClientChooser({ title = 'Who are you training?', onPick }) {
+  const todayK = today();
+  const sessionIds = new Set((state.sessions || []).filter((x) => x.status === 'booked' && dayKey(new Date(x.starts_at)) === todayK).map((x) => x.client_id));
+  const search = h('input', { type: 'search', placeholder: 'Search clients', 'aria-label': 'Search clients', autocomplete: 'off' });
+  const list = h('div', { class: 'picker-list' });
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const items = state.clients.filter((c) => !q || c.full_name.toLowerCase().includes(q))
+      .sort((a, b) => (sessionIds.has(b.id) - sessionIds.has(a.id)) || a.full_name.localeCompare(b.full_name));
+    fill(list, items.length ? items.map((c) => h('button', { type: 'button', class: 'picker-item', onclick: () => { dlg.close(); onPick(c); } },
+      h('span', { class: 'feed-avatar', 'aria-hidden': 'true' }, initials(c.full_name)),
+      h('span', {}, c.full_name, sessionIds.has(c.id) ? h('span', { class: 'muted small' }, ' · session today') : null)))
+      : h('p', { class: 'muted small' }, 'No client by that name.'));
+  };
+  search.addEventListener('input', draw);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.picker-item')?.click(); } });
+  const dlg = h('dialog', { class: 'dialog picker', 'aria-labelledby': 'chooser-title' },
+    h('h2', { id: 'chooser-title' }, title),
+    search, list,
+    h('form', { method: 'dialog', class: 'dialog-actions' }, h('span'), h('button', { class: 'btn ghost' }, 'Cancel')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  draw();
+  dlg.showModal();
+  search.focus();
+}
+
+// Start a new session for a client, or carry on with one (w).
+async function startLiveSession(c, w = null) {
+  if (!w) {
+    const { data, error } = await sb.from('workouts').insert({
+      client_id: c.id, title: `Session with ${TRAINER_NAME}`, workout_date: today(), exercises: [], notes: '', is_draft: true, added_by: 'trainer',
+    }).select().single();
+    if (error) return toast(error.message, true);
+    w = data;
+  }
+  remember(LIVE_KEY, { id: w.id, clientId: c.id });
+  const [logRes, maxRes] = await Promise.all([
+    sb.from('set_logs').select('*').eq('client_id', c.id).order('created_at', { ascending: false }).limit(2000),
+    sb.from('client_maxes').select('*').eq('client_id', c.id),
+  ]);
+  openLiveSession(w, c, { logs: logRes.data || [], maxes: maxRes.data || [] });
+}
+
+function openLiveSession(w, c, { logs, maxes }) {
+  const who = firstName(c.full_name);
+  const mine = logs.filter((l) => l.workout_id === w.id);
+  const blocks = (Array.isArray(w.exercises) ? w.exercises : []).map((e, i) => {
+    const sets = mine.filter((l) => l.exercise_index === i).sort((a, b) => a.set_number - b.set_number)
+      .map((l) => ({ reps: l.reps ?? '', weight: l.weight_kg ?? '' }));
+    return { e: { ...blankExercise(), ...e }, sets: sets.length ? sets : [{ reps: '', weight: '' }] };
+  });
+  const title = h('input', { class: 'live-title', maxlength: '120', value: w.title, 'aria-label': 'Workout name', oninput: () => queueSave() });
+  const notes = h('textarea', { rows: '2', maxlength: '2000', value: w.notes || '', placeholder: `Optional: anything for ${who} to read with this workout`, oninput: () => queueSave() });
+  const status = h('span', { class: 'muted small live-status', role: 'status' }, 'Saved');
+  const list = h('div', { class: 'live-list' });
+
+  // Saves the exercises and sets (replacing what was there). New bests are only checked on Finish.
+  let timer = null;
+  let saving = Promise.resolve();
+  const exercisesJson = () => blocks.map((b) => {
+    const filled = b.sets.filter((r) => r.reps !== '' || r.weight !== '');
+    const reps = [...new Set(filled.map((r) => String(r.reps)).filter(Boolean))];
+    return { ...b.e, sets: String(filled.length || ''), reps: reps.length === 1 ? reps[0] : reps.length ? `${Math.min(...reps.map(Number))}-${Math.max(...reps.map(Number))}` : '', rest: '' };
+  });
+  const collect = () => collectLogRows(blocks.map((b, i) => ({ e: b.e, i, rows: b.sets.map((r) => ({ ...r, rpe: '' })) })), w, c.id);
+  const saveNow = () => {
+    clearTimeout(timer);
+    saving = saving.then(async () => {
+      const { rowsToSave, problem } = collect();
+      if (problem) { status.textContent = problem; return problem; }
+      const { error } = await sb.from('workouts').update({ title: title.value.trim() || `Session with ${TRAINER_NAME}`, notes: notes.value.trim(), exercises: exercisesJson() }).eq('id', w.id);
+      if (error) { status.textContent = 'Not saved. Check your connection.'; return error.message; }
+      const del = await sb.from('set_logs').delete().eq('workout_id', w.id).eq('client_id', c.id);
+      if (del.error) { status.textContent = 'Not saved. Check your connection.'; return del.error.message; }
+      if (rowsToSave.length) {
+        const ins = await sb.from('set_logs').insert(rowsToSave);
+        if (ins.error) { status.textContent = 'Not saved. Check your connection.'; return ins.error.message; }
+      }
+      status.textContent = 'Saved';
+      return null;
+    });
+    return saving;
+  };
+  const queueSave = () => { status.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(saveNow, 800); };
+
+  const draw = () => fill(list, blocks.length ? blocks.map((b, i) => {
+    const previous = previousSets(w, b.e, logs);
+    const target = targetFor(b.e, maxes);
+    const numIn = (r, key, label, step) => h('input', {
+      type: 'number', inputmode: 'decimal', min: '0', step, value: r[key], 'aria-label': label,
+      placeholder: key === 'weight' ? 'kg' : 'reps',
+      oninput: (ev) => { r[key] = ev.target.value; queueSave(); },
+    });
+    return h('section', { class: 'live-ex' },
+      h('div', { class: 'live-ex-head' },
+        exerciseIcon(b.e, 'ex-icon') || h('span', { class: 'ex-icon' }),
+        h('div', {},
+          h('h4', {}, b.e.name),
+          previous ? h('p', { class: 'muted small' }, `Last time: ${previous.map(setText).join(' · ')}`) : h('p', { class: 'muted small' }, 'First time logging this'),
+          target && !target.missing ? h('p', { class: 'muted small' }, targetText(target, 'Target')) : null),
+        h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': `Remove ${b.e.name}`, onclick: () => {
+          if (b.sets.some((r) => r.reps !== '' || r.weight !== '') && !confirm(`Remove ${b.e.name} and its sets?`)) return;
+          blocks.splice(i, 1); draw(); saveNow();
+        } }, '✕')),
+      h('div', { class: 'set-rows live-sets' },
+        h('div', { class: 'set-row set-head', 'aria-hidden': 'true' }, h('span', {}, 'Set'), h('span', {}, 'Reps'), h('span', {}, 'kg'), h('span')),
+        b.sets.map((r, j) => h('div', { class: 'set-row' },
+          h('span', { class: 'set-num' }, String(j + 1)),
+          numIn(r, 'reps', `${b.e.name} set ${j + 1} reps`, '1'),
+          numIn(r, 'weight', `${b.e.name} set ${j + 1} weight in kg`, '0.5'),
+          h('button', { type: 'button', class: 'btn icon', 'aria-label': `Remove set ${j + 1}`, onclick: () => { b.sets.splice(j, 1); if (!b.sets.length) b.sets.push({ reps: '', weight: '' }); draw(); queueSave(); } }, '✕')))),
+      h('button', { type: 'button', class: 'btn small', onclick: () => {
+        const last = b.sets.at(-1);
+        b.sets.push({ reps: last?.reps ?? '', weight: last?.weight ?? '' });
+        draw(); queueSave();
+        list.querySelectorAll('.live-ex')[i]?.querySelector('.set-row:last-child input')?.focus();
+      } }, '+ Add set (same again)'));
+  }) : h('p', { class: 'muted live-empty' }, 'Add the first exercise when you start it. Keep adding them as you go.'));
+
+  const addExercise = () => openExercisePicker((x) => {
+    blocks.push({ e: { ...blankExercise(), name: x.name, exercise_id: x.id }, sets: [{ reps: '', weight: '' }] });
+    draw(); saveNow();
+    const last = list.querySelectorAll('.live-ex');
+    last[last.length - 1]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    last[last.length - 1]?.querySelector('input')?.focus();
+  }, { title: 'Next exercise', addToLibrary: true });
+
+  const finish = async () => {
+    const problem = await saveNow();
+    if (problem) return toast(problem, true);
+    const { rowsToSave } = collect();
+    if (!rowsToSave.length && !confirm('No sets are filled in. Finish anyway?')) return;
+    const { error } = await sb.from('workouts').update({ is_draft: false }).eq('id', w.id);
+    if (error) return toast(error.message, true);
+    const { error: doneError } = await sb.rpc('set_workout_completed', { p_workout_id: w.id, p_done: true, p_date: today() });
+    if (doneError) toast(doneError.message, true);
+    const prs = await recordNewBests(rowsToSave, maxes, c.id);
+    remember(LIVE_KEY, null);
+    closing = true;
+    dlg.close();
+    toast(prs.length
+      ? `Saved. New best for ${who}! ${prs.map((p) => `${p.name} ${p.reps}RM ${kg(p.weight)}`).join(', ')}`
+      : `Saved. ${who} can see it on their calendar now.`);
+    renderPanel();
+  };
+  const discard = async () => {
+    if (!confirm(`Delete this session? Nothing from it will be kept.`)) return;
+    clearTimeout(timer);
+    await saving;
+    const { error } = await sb.from('workouts').delete().eq('id', w.id);
+    if (error) return toast(error.message, true);
+    remember(LIVE_KEY, null);
+    closing = true;
+    dlg.close();
+    toast('Session deleted.');
+    renderPanel();
+  };
+
+  let closing = false;
+  const dlg = h('dialog', { class: 'dialog wide live-session', 'aria-label': `Session with ${c.full_name}` },
+    h('header', { class: 'live-head' },
+      h('div', {},
+        h('p', { class: 'eyebrow' }, `${formatDate(today())} · ${c.full_name}`),
+        title,
+        status),
+      h('button', { type: 'button', class: 'btn ghost small', onclick: () => dlg.close() }, 'Close')),
+    list,
+    h('button', { type: 'button', class: 'btn block live-add', onclick: addExercise }, '+ Add exercise'),
+    field(`Notes for ${who} (optional)`, notes),
+    h('div', { class: 'dialog-actions' },
+      h('button', { type: 'button', class: 'btn ghost small danger-text', onclick: discard }, 'Delete session'),
+      h('button', { type: 'button', class: 'btn primary', onclick: finish }, 'Finish and save')));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); dlg.close(); });
+  dlg.addEventListener('close', async () => {
+    dlg.remove();
+    if (closing) return;
+    await saveNow();
+    toast(`Saved for later. ${who} won’t see it until you finish it from Today.`);
+    if (state.view === 'today') renderPanel();
+  });
+  document.body.append(dlg);
+  draw();
+  dlg.showModal();
+}
+
+// Today: a session that was started and not finished yet.
+async function unfinishedLiveSession() {
+  const live = remember(LIVE_KEY);
+  if (!live?.id) return null;
+  const { data } = await sb.from('workouts').select('*').eq('id', live.id).maybeSingle();
+  if (!data || !data.is_draft) { remember(LIVE_KEY, null); return null; }
+  const c = state.clients.find((k) => k.id === data.client_id);
+  return c ? { w: data, c } : null;
 }
 
 // The sets from the most recent other workout in which this exercise was logged.

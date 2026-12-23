@@ -1905,3 +1905,23 @@ body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height)
   .today-layout .home-section h3 .sec-icon { display: none; }
   .attention-pane .home-section > .row-between, .streaks-pane .home-section > .row-between { display: none; }
 }
+
+/* ---- Trainer: log a session live ---------------------------------------- */
+.log-start { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
+.live-continue { align-items: center; }
+.live-session { display: flex; flex-direction: column; gap: var(--space-4); }
+.live-session[open] { display: flex; }
+.live-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.live-head > div { flex: 1; min-width: 0; }
+.live-title { width: 100%; padding: 0; border: 0; border-bottom: var(--border-width) dashed var(--color-input-border); border-radius: 0; background: transparent; font-family: var(--font-display); font-size: var(--text-title); }
+.live-title:focus { outline: none; border-bottom-color: var(--color-accent); }
+.live-status { display: block; margin-top: var(--space-1); }
+.live-list { display: flex; flex-direction: column; gap: var(--space-4); }
+.live-empty { margin: 0; padding: var(--space-6) var(--space-4); border: var(--border-width) dashed var(--color-input-border); border-radius: var(--radius-cards); text-align: center; }
+.live-ex { padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-cards); background: var(--color-surface-raised); scroll-margin-top: var(--space-4); }
+.live-ex-head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.live-ex-head > div { flex: 1; min-width: 0; }
+.live-ex-head h4 { margin: 0; }
+.live-ex-head p { margin: var(--space-1) 0 0; }
+.live-sets .set-row { grid-template-columns: var(--space-8) minmax(0, 1fr) minmax(0, 1fr) var(--control-height-sm); }
+.live-add { border-style: dashed; }
