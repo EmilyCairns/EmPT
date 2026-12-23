@@ -1866,3 +1866,42 @@ body:has(.workout-page .rest-bar) .toast { bottom: calc(var(--bottom-nav-height)
   .wv-side { order: -1; border-left: 0; border-bottom: var(--border-width) solid var(--color-border); overflow: visible; }
   .wv-sets, .wv-nolog { padding-left: 0; margin-left: 0; }
 }
+
+/* ---- Trainer home: find a client, the week ahead, streaks, phone switch -- */
+.find-wrap { margin-bottom: var(--space-2); }
+.find-client { width: 100%; }
+.find-results { margin-top: var(--space-2); }
+.find-none { padding: var(--space-3) 0; }
+.week-ahead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); margin-top: var(--space-3); }
+.week-day { appearance: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--space-1) / 2); padding: var(--space-2) 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-nav); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+.week-day:hover { background: var(--color-surface-raised); }
+.week-day:focus-visible { outline: var(--border-width-strong) solid var(--color-focus); outline-offset: var(--border-width-strong); }
+.week-dow { color: var(--color-text-muted); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); text-transform: uppercase; }
+.week-day b { font-size: var(--text-body); }
+.week-count { min-width: var(--space-6); border-radius: var(--radius-pills); background: var(--color-session-bg); color: var(--color-session-text); font-size: var(--text-eyebrow); font-weight: var(--weight-semibold); text-align: center; }
+.week-count.none { background: transparent; }
+.week-day.today { border-color: var(--color-accent); }
+.week-day.today .week-dow { color: var(--color-accent-text); }
+.streak-list .home-when { color: var(--color-accent-text); font-weight: var(--weight-semibold); }
+.home-switch { display: none; }
+.client-streak { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin-top: var(--space-2); }
+.cs-num { padding: 0 var(--space-3); border-radius: var(--radius-pills); background: var(--color-accent-wash); color: var(--color-accent-text); font-size: var(--text-body-sm); font-weight: var(--weight-semibold); }
+.cs-num b { font-size: var(--text-body); }
+.cs-detail { color: var(--color-text-muted); font-size: var(--text-body-sm); }
+.client-streak.at-risk .cs-detail { color: var(--color-accent-text); }
+/* The trainer's page bar only shows on phones; the sidebar does the job on a computer. */
+.trainer-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+@media (min-width: 761px) { .trainer-nav { display: none; } }
+@media (max-width: 760px) {
+  body:has(.trainer-nav) .layout { padding-bottom: calc(var(--bottom-nav-height) + var(--space-8) + env(safe-area-inset-bottom)); }
+  .home-switch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); margin: var(--space-6) 0 var(--space-4); padding: var(--space-1); border-radius: var(--radius-pills); background: var(--color-surface-raised); }
+  .switch-btn { appearance: none; min-height: var(--control-height-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pills); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--text-body-sm); font-weight: var(--weight-semibold); cursor: pointer; }
+  .switch-btn[aria-selected="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+  .switch-btn:focus-visible { outline: var(--border-width-strong) solid var(--color-focus); outline-offset: var(--border-width-strong); }
+  .today-layout:not([data-pane="activity"]) > .feed { display: none; }
+  .today-layout:not([data-pane="attention"]) .attention-pane { display: none; }
+  .today-layout:not([data-pane="streaks"]) .streaks-pane { display: none; }
+  .today-layout { gap: 0; }
+  .today-layout .home-section h3 .sec-icon { display: none; }
+  .attention-pane .home-section > .row-between, .streaks-pane .home-section > .row-between { display: none; }
+}

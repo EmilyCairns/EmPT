@@ -66,7 +66,7 @@ function h(tag, attrs = {}, ...children) {
 }
 
 // replaceChildren() would print null as text, so drop empty slots first.
-const fill = (el, ...nodes) => el.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false));
+const fill = (el, ...nodes) => { el.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false)); return el; };
 const mount = (...nodes) => fill($app, ...nodes);
 // Client pages also get the page bar along the bottom.
 const mountClient = (...nodes) => mount(...nodes, clientNav());
@@ -453,13 +453,34 @@ function renderTrainerApp() {
           h('option', { value: 'attention', selected: remember('client-sort') === 'attention' || null }, 'Needs you first'))),
       ui.list),
     ui.panel);
-  mount(header(), ui.layout);
+  ui.trainerNav = h('nav', { class: 'bottom-nav trainer-nav', 'aria-label': 'Pages' });
+  mount(header(), ui.layout, ui.trainerNav);
   renderClientList();
   renderPanel();
 }
 
+// Phones: the trainer's pages along the bottom of the screen (on a computer
+// they're in the sidebar).
+function renderTrainerNav() {
+  if (!ui.trainerNav) return;
+  const go = (view) => { flushPendingSaves(); state.view = view; state.selectedId = null; renderClientList(); renderPanel(); window.scrollTo(0, 0); };
+  const items = [
+    ['today', 'sun', 'Today'],
+    ['client', 'people', 'Clients', state.unread?.size > 0],
+    state.sessions ? ['calendar', 'calendar', 'Calendar'] : null,
+    state.lifting ? ['library', 'dumbbell', 'Exercises'] : null,
+    state.community ? ['community', 'trophy', 'Team wins'] : state.notices ? ['notices', 'megaphone', 'Notices'] : null,
+  ].filter(Boolean);
+  fill(ui.trainerNav, items.map(([view, iconName, label, dot]) => {
+    const active = state.view === view;
+    return h('button', { class: 'bottom-tab' + (active ? ' active' : ''), 'aria-current': active ? 'page' : null, onclick: () => go(view) },
+      icon(iconName), h('span', {}, label), dot ? h('span', { class: 'dot', title: 'Unread messages' }) : null);
+  }));
+}
+
 function renderClientList() {
   ui.layout.classList.toggle('has-selection', !!state.selectedId || state.view !== 'client');
+  renderTrainerNav();
   const navItem = (view, iconName, title, detail, active = state.view === view) => h('button', {
     class: 'client-item nav-item' + (active ? ' active' : ''),
     onclick: () => { flushPendingSaves(); state.view = view; state.selectedId = null; renderClientList(); renderPanel(); },
@@ -582,6 +603,7 @@ function renderPanel() {
       h('div', { class: 'panel-title' },
         h('h2', {}, c.full_name),
         h('p', { class: 'muted small' }, [c.email || 'No account yet', seenText(c), payLabel(c.id)].filter(Boolean).join(' · ')),
+        clientStreakLine(c),
         clientSummaryLine(c)),
       h('button', { class: 'btn ghost small', onclick: () => openClientDialog(c) }, 'Edit client')),
     hasAccount ? null : h('div', { class: 'callout' },
@@ -1277,12 +1299,34 @@ function clientStatus(c, s) {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
+// "2 of 3 done this week", "This week done", "Rest week", "Nothing planned this week".
+function streakWeekText(st) {
+  const w = st.thisWeek;
+  if (w.excused && !w.hit) return 'Rest week';
+  if (!w.planned) return 'Nothing planned this week';
+  if (w.hit) return 'This week done ✓';
+  return `${w.done} of ${w.planned} done this week`;
+}
+
+// The client's streak at the top of their page, always shown.
+function clientStreakLine(c) {
+  const st = clientSummary(c)?.stats;
+  if (!c.email && !st) return null;
+  const atRisk = st && st.streak > 0 && !st.thisWeek.hit && !st.thisWeek.excused && st.thisWeek.planned > 0;
+  return h('div', { class: 'client-streak' + (atRisk ? ' at-risk' : '') },
+    h('span', { class: 'cs-num' }, h('b', {}, String(st?.streak || 0)), '-week streak'),
+    h('span', { class: 'cs-detail' }, [
+      st ? streakWeekText(st) : 'No workouts yet',
+      st?.best ? `Best ${plural(st.best, 'week')}` : null,
+      atRisk ? 'Streak at risk' : null,
+    ].filter(Boolean).join(' · ')));
+}
+
 // The line under a client's name at the top of their page.
 function clientSummaryLine(c) {
   const s = clientSummary(c);
   if (!s) return null;
   const parts = [
-    s.stats?.streak ? `Streak ${plural(s.stats.streak, 'week')}` : null,
     s.last ? `Last workout ${dayShort(dayKey(new Date(s.last.completed_at)))}${s.lastFb?.effort ? ` (effort ${s.lastFb.effort})` : ''}` : null,
     s.nextSession ? `Next session ${dayShort(dayKey(new Date(s.nextSession.starts_at)))} ${timeText(new Date(s.nextSession.starts_at))}` : null,
     s.nextBirthday ? (s.nextBirthday === today() ? `Birthday today (${turnsOn(s.birthday, s.nextBirthday)})` : `Turns ${turnsOn(s.birthday, s.nextBirthday)} on ${dayShort(s.nextBirthday)}`) : null,
@@ -1322,7 +1366,7 @@ async function renderTodayPanel() {
       return homeRow({
         kind: 'person', when: timeText(new Date(x.starts_at)),
         title: c?.full_name || 'Client', meta: [`${x.duration_min} min`, x.location].filter(Boolean).join(' · '),
-        onclick: () => (c ? open(c, 'sessions') : null),
+        onclick: () => (c ? goTo(c, 'workouts') : null), // straight to their workouts, ready to log
       });
     }),
     ...bdays.map((c) => homeRow({
@@ -1337,22 +1381,83 @@ async function renderTodayPanel() {
     .filter((x) => x.items.length)
     .sort((a, b) => b.items.length - a.items.length || a.c.full_name.localeCompare(b.c.full_name));
 
+  // Find a client (e.g. to log a session you're doing with them).
+  const results = h('ul', { class: 'home-list find-results', hidden: true });
+  const find = h('input', {
+    type: 'search', class: 'find-client', placeholder: 'Find a client', 'aria-label': 'Find a client', autocomplete: 'off',
+    oninput: () => {
+      const q = find.value.trim().toLowerCase();
+      const hits = q ? clients.filter((c) => c.full_name.toLowerCase().split(/\s+/).some((part) => part.startsWith(q)) || c.full_name.toLowerCase().includes(q)).slice(0, 6) : [];
+      results.hidden = !q;
+      fill(results, hits.length
+        ? hits.map((c) => homeRow({ kind: 'person', title: c.full_name, meta: clientStatus(c, summaries.get(c.id)), onclick: () => goTo(c, 'workouts') }))
+        : h('li', { class: 'muted small find-none' }, 'No client by that name.'));
+    },
+    onkeydown: (e) => { if (e.key === 'Enter') results.querySelector('.home-row')?.click(); },
+  });
+
+  // The next 7 days at a glance; a day opens the calendar on it.
+  const openDay = (k) => { state.cal.day = k; const d = dateOf(k); state.cal.month = new Date(d.getFullYear(), d.getMonth(), 1); state.view = 'calendar'; renderClientList(); renderPanel(); window.scrollTo(0, 0); };
+  const week = state.sessions ? Array.from({ length: 7 }, (_, i) => addDays(todayK, i)).map((k) => {
+    const n = state.sessions.filter((x) => x.status === 'booked' && dayKey(new Date(x.starts_at)) === k).length;
+    const d = dateOf(k);
+    return h('button', {
+      type: 'button', class: 'week-day' + (k === todayK ? ' today' : ''), onclick: () => openDay(k),
+      'aria-label': `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}: ${n ? plural(n, 'session') : 'no sessions'}`,
+    },
+      h('span', { class: 'week-dow' }, d.toLocaleDateString(undefined, { weekday: 'short' })),
+      h('b', {}, String(d.getDate())),
+      h('span', { class: 'week-count' + (n ? '' : ' none') }, n ? String(n) : '\u00a0'));
+  }) : null;
+
+  // Phones: Activity and Needs you share one spot, with a switch.
+  const pane = state.homePane || 'activity';
+  const layout = h('div', { class: 'today-layout', 'data-pane': pane });
+  const switchBtn = (key, label) => h('button', {
+    type: 'button', role: 'tab', class: 'switch-btn', 'data-key': key, 'aria-selected': String(pane === key),
+    onclick: () => { state.homePane = key; layout.dataset.pane = key; layout.querySelectorAll('.switch-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.key === key))); },
+  }, label);
+
+  // Everyone's streak, longest first; a streak still to save this week is flagged.
+  const streakRows = clients.filter((c) => c.email || summaries.get(c.id)?.stats)
+    .map((c) => ({ c, st: summaries.get(c.id)?.stats || null }))
+    .sort((a, b) => (b.st?.streak || 0) - (a.st?.streak || 0) || a.c.full_name.localeCompare(b.c.full_name));
+  const streaksSection = homeSection('Streaks', null, 'trophy',
+    streakRows.length
+      ? h('ul', { class: 'home-list streak-list' }, streakRows.map(({ c, st }) => {
+          const atRisk = st && st.streak > 0 && !st.thisWeek.hit && !st.thisWeek.excused && st.thisWeek.planned > 0;
+          return homeRow({
+            when: st?.streak ? `${st.streak} wk` : '–',
+            title: c.full_name,
+            meta: [st ? streakWeekText(st) : 'No workouts yet', st?.best > (st?.streak || 0) ? `best ${st.best}` : null, atRisk ? 'streak at risk' : null].filter(Boolean).join(' · '),
+            onclick: () => goTo(c, 'workouts'),
+          });
+        }))
+      : h('p', { class: 'muted small' }, 'No streaks yet.'));
+
   fill(ui.panel,
     h('div', { class: 'panel-head' },
-      h('button', { class: 'btn ghost small back', onclick: () => { state.view = 'client'; renderClientList(); renderPanel(); } }, '← Clients'),
       h('div', { class: 'panel-title' },
         h('h2', {}, `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, `, h('em', {}, TRAINER_NAME)),
         h('p', { class: 'muted small' }, dateOf(todayK).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })))),
-    h('div', { class: 'today-layout' },
+    fill(layout,
     h('div', { class: 'home today-panel' },
-      homeSection('Today', state.sessions ? h('button', { class: 'btn ghost small', onclick: () => { state.view = 'calendar'; renderClientList(); renderPanel(); } }, 'Calendar') : null, 'sun',
-        todayRows.length ? h('ul', { class: 'home-list' }, todayRows) : h('p', { class: 'muted small' }, 'No sessions or birthdays today.')),
+      h('div', { class: 'find-wrap' }, find, results),
+      homeSection('Today', state.sessions ? h('button', { class: 'btn ghost small', onclick: () => openDay(todayK) }, 'Calendar') : null, 'sun',
+        todayRows.length ? h('ul', { class: 'home-list' }, todayRows) : h('p', { class: 'muted small' }, 'No sessions or birthdays today.'),
+        week ? h('div', { class: 'week-ahead', 'aria-label': 'Next 7 days' }, week) : null),
+      h('div', { class: 'home-switch', role: 'tablist', 'aria-label': 'Show' },
+        switchBtn('activity', 'Activity'),
+        switchBtn('attention', `Needs you${attention.length ? ` (${attention.length})` : ''}`),
+        switchBtn('streaks', 'Streaks')),
+      h('div', { class: 'attention-pane' },
       homeSection(`Needs attention${attention.length ? ` (${attention.length})` : ''}`, null, 'alert',
         attention.length
           ? h('ul', { class: 'home-list' }, attention.map(({ c, items }) => homeRow({
               title: c.full_name, meta: items.map(([label]) => label).join(' · '), onclick: () => open(c, items[0][1]),
             })))
           : h('p', { class: 'muted small' }, 'All caught up. Nobody needs anything from you right now.'))),
+      h('div', { class: 'streaks-pane' }, streaksSection)),
     renderActivityFeed(open)));
 }
 
@@ -1643,6 +1748,9 @@ function refreshPanelSummary(c) {
   const el = ui.panel?.querySelector('.client-summary');
   const fresh = clientSummaryLine(c);
   if (el && fresh) el.replaceWith(fresh);
+  const st = ui.panel?.querySelector('.client-streak');
+  const freshSt = clientStreakLine(c);
+  if (st && freshSt) st.replaceWith(freshSt);
 }
 
 const blankExercise = () => ({ name: '', exercise_id: '', sets: '', reps: '', pct: '', rm: '1', load: '', rest: '', notes: '', group: '' });
@@ -2430,6 +2538,7 @@ const ICONS = {
   chart: ['M4 20h16', 'M6 20v-6', 'M11 20V9', 'M16 20v-9', 'M5 10l5-4l4 3l5-5'],
   dumbbell: ['M5 7h3v10H5z', 'M16 7h3v10h-3z', 'M2.5 10v4', 'M21.5 10v4', 'M8 12h8'],
   person: ['M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8', 'M4 21a8 8 0 0 1 16 0'],
+  people: ['M9 5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7', 'M2.5 20a6.5 6.5 0 0 1 13 0', 'M15.5 5.3a3.5 3.5 0 0 1 0 6.4', 'M17.5 14a6.5 6.5 0 0 1 4 6'],
   home: ['M4 11l8-7l8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],
   chat: ['M4 5h16v11H9l-5 4z'],
   sun: ['M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8', 'M12 2v2', 'M12 20v2', 'M2 12h2', 'M20 12h2', 'M4.9 4.9l1.4 1.4', 'M17.7 17.7l1.4 1.4', 'M4.9 19.1l1.4-1.4', 'M17.7 6.3l1.4-1.4'],
